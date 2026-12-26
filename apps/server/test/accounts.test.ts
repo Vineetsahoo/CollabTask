@@ -188,3 +188,16 @@ it('behind another site, only takes requests that came through it', async () => 
     expect((await front.call('GET', '/api/health')).status).toBe(200)
   } finally { await front.stop() }
 })
+
+it.each([[true, 200], [false, 429]])('counts tries per visitor behind Vercel, and ignores that header anywhere else (%s)', async (behind, last) => {
+  const PROXY_SECRET = 'only-for-tests-only-for-tests-only'
+  const s2 = await startTestServer({ limits: true, env: behind ? { PROXY_SECRET } : {} })
+  try {
+    let status = 0
+    for (let i = 1; i <= 5; i++) {
+      const headers = { 'x-proxy-secret': PROXY_SECRET, 'x-vercel-forwarded-for': `10.0.0.${i}` }
+      status = (await s2.call('POST', '/api/auth/sign-up/email', { headers, body: { name: 'Vee', email: `v${i}@example.test`, password: 'a-long-test-password', termsVersion: TERMS_VERSION } })).status
+    }
+    expect(status).toBe(last)
+  } finally { await s2.stop() }
+})

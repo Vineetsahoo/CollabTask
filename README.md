@@ -109,7 +109,7 @@ They live in `.env` on your computer, and in the dashboard of your hosting servi
 | `DATABASE_URL` | Yes | Your PostgreSQL database |
 | `AUTH_SECRET` | Yes | At least 32 random characters |
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Before others use it | Shown in the privacy policy and terms |
-| `LIVE_URL`, `PROXY_SECRET`, `PROXY_HOPS` | With Vercel and Render | Connect the two safely |
+| `LIVE_URL`, `PROXY_SECRET` | With Vercel and Render | Connect the two safely |
 | `TURN_URL`, `TURN_USERNAME`, `TURN_PASSWORD` | No | A relay for calls on strict networks |
 
 ## Put it online

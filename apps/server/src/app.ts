@@ -6,7 +6,7 @@ import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
 import { fromNodeHeaders } from 'better-auth/node'
-import Fastify from 'fastify'
+import Fastify, { type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 import { HttpError } from './access.ts'
 import { alertRoutes, createAlerts, type SendPush } from './alerts.ts'
@@ -74,7 +74,9 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
     },
   })
   // Counted per address, and a whole office can share one. Sign-in and invite codes have their own, much lower limits.
-  if (limits) await app.register(rateLimit, { max: 3000, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/api/') })
+  // Vercel puts the real address here and replaces a made-up one. The secret below proves a request came from there.
+  const visitor = (req: FastifyRequest) => (env.PROXY_SECRET && String(req.headers['x-vercel-forwarded-for'] ?? '').split(',')[0]!.trim()) || req.ip
+  if (limits) await app.register(rateLimit, { keyGenerator: visitor, max: 3000, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/api/') })
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? 'Check what you entered.' })
@@ -112,7 +114,7 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
     config: { public: true },
     async handler(req, reply) {
       const headers = fromNodeHeaders(req.headers)
-      headers.set('x-client-ip', req.ip)
+      headers.set('x-client-ip', visitor(req))
       headers.delete('content-length')
       const response = await auth.handler(
         new Request(new URL(req.url, env.PUBLIC_URL), {
