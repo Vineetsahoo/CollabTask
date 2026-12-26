@@ -36,7 +36,11 @@ export function useLive(userId: string | undefined) {
     let retry: ReturnType<typeof setTimeout>, slow: ReturnType<typeof setTimeout>
     // Anything could have changed while we were disconnected.
     s.on('connect', () => { clearTimeout(slow); connected.set(true); refresh([]) })
-    s.on('disconnect', () => { slow = setTimeout(() => connected.set(false), 2000) })
+    s.on('disconnect', (why) => {
+      slow = setTimeout(() => connected.set(false), 2000)
+      // The server hangs up when your password changes. This page is still signed in, so it comes back.
+      if (why === 'io server disconnect') retry = setTimeout(() => s.connect(), 1000)
+    })
     s.on('connect_error', () => {
       connected.set(false)
       // Lost connections retry by themselves. A refused one needs asking again.
@@ -44,13 +48,13 @@ export function useLive(userId: string | undefined) {
     })
     s.on('you:changed', () => refresh([]))
     s.on('presence', (team: string) => refresh(['team', team]))
-    s.on('notices:changed', () => refresh(['notices'], ['channels']))
-    s.on('team:changed', (team: string) => refresh(['teams'], ...['team', 'invites', 'channels', 'projects', 'activity', 'notices'].map((key) => [key, team])))
+    s.on('notices:changed', () => refresh(...['notices', 'channels', 'later', 'saved', 'away', 'messages', 'thread'].map((key) => [key])))
+    s.on('team:changed', (team: string) => refresh(['teams'], ...['team', 'invites', 'channels', 'projects', 'activity', 'notices', 'goals', 'templates', 'workload', 'pages', 'checkins'].map((key) => [key, team]), ['me']))
     s.on('channel:changed', (id: string) => {
-      refresh(['channels'], ['channel', id], ['messages', id], ['pins', id], ['thread'])
+      refresh(['channels'], ['channel', id], ['messages', id], ['pins', id], ...['thread', 'checkins', 'rounds', 'calendar', 'pages', 'page', 'versions', 'away', 'saved', 'decisions'].map((key) => [key]))
     })
     s.on('project:changed', (id: string) => {
-      refresh(['project', id], ['tasks', id], ...['projects', 'task', 'my-tasks', 'activity', 'burndown', 'time', 'timer', 'report', 'rules', 'messages', 'thread'].map((key) => [key]))
+      refresh(['project', id], ['tasks', id], ...['projects', 'task', 'my-tasks', 'activity', 'burndown', 'time', 'timer', 'report', 'rules', 'messages', 'thread', 'decisions', 'calendar', 'workload', 'goals', 'pages', 'page', 'versions', 'away', 'form'].map((key) => [key]))
     })
     s.on('typing', ({ channelId, userId }: { channelId: string; userId: string }) => {
       const now = Date.now()

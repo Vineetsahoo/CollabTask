@@ -1,16 +1,12 @@
+import { randomUUID } from 'node:crypto'
+import { TERMS_VERSION } from '@collabtask/shared'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { user } from '../src/schema.ts'
 import { startTestServer, type TestServer } from './helpers.ts'
 
-const mail: { to: string; subject: string; text: string }[] = []
 let s: TestServer
-beforeAll(async () => {
-  s = await startTestServer({
-    sendEmail: async (m) => void mail.push(m),
-    env: { GOOGLE_CLIENT_ID: 'test-id', GOOGLE_CLIENT_SECRET: 'test-secret' },
-  })
-})
+beforeAll(async () => void (s = await startTestServer()))
 afterAll(() => s.stop())
 
 describe('accounts', () => {
@@ -30,47 +26,93 @@ describe('accounts', () => {
     expect(rows[0]!.password).not.toContain(ravi.password)
   })
 
-  it('refuses short passwords, blank names and wrong passwords', async () => {
-    const signUp = (body: object) => s.call('POST', '/api/auth/sign-up/email', { body: { email: 'new@example.test', name: 'New', password: 'a-long-test-password', ...body } })
-    expect((await signUp({ password: 'short' })).status).toBe(400)
-    expect((await signUp({ name: '   ' })).status).toBe(400)
+  const signUp = (body: object) => s.call('POST', '/api/auth/sign-up/email', { body: { email: 'new@example.test', name: 'New', password: 'a-long-test-password', termsVersion: TERMS_VERSION, ...body } })
+  it.each([
+    ['too short', { password: 'only-14-chars!' }, /at least 15/],
+    ['too long', { password: 'ab cd ef gh '.repeat(11) }, /128 characters or fewer/],
+    ['very common', { password: 'Password-Password-123' }, /guess/],
+    ['a run of digits', { password: '1234567890123456' }, /guess/],
+    ['the same thing repeated', { password: 'blueblueblueblueblue' }, /repeats/],
+    ['mostly their own name', { name: 'Priyanka Raghavan', password: 'priyanka raghavan 1' }, /guess/],
+    ['mostly their own email', { email: 'summerfairhelper@example.test', password: 'summerfairhelper!' }, /guess/],
+    ['their whole email address', { email: 'ana@example.test', name: 'Ana', password: 'ana@example.test' }, /guess/],
+    ['no agreement to the terms', { termsVersion: undefined }, /terms/],
+    ['agreement to old terms', { termsVersion: '2020-01-01' }, /terms/],
+    ['a blank name', { name: '   ' }, /name/],
+    ['a very long organisation', { organization: 'x'.repeat(81) }, /organisation/],
+  ])('refuses sign-up with %s, and says why', async (_, body, why) => {
+    const { status, body: answer } = await signUp(body)
+    expect(status).toBe(400)
+    expect(answer.message).toMatch(why)
+  })
+  it('takes spaces and any language in a password, and keeps the organisation and the agreement', async () => {
+    const { status, body } = await signUp({ password: 'नीला आकाश बहुत सुंदर है', organization: '  Hill School  ' })
+    expect(status).toBe(200)
+    const [row] = await s.db.select().from(user).where(eq(user.id, body.user.id))
+    expect(row).toMatchObject({ organization: 'Hill School', termsVersion: TERMS_VERSION, termsAcceptedAt: expect.any(Date) })
+    expect((await s.call('POST', '/api/auth/sign-in/email', { body: { email: 'new@example.test', password: 'नीला आकाश बहुत सुंदर है' } })).status).toBe(200)
+  })
+  it('refuses a wrong password', async () => {
     const mei = await s.person('Mei')
     expect((await s.call('POST', '/api/auth/sign-in/email', { body: { email: mei.email, password: 'not-the-password' } })).status).toBe(401)
   })
+  it('has no Google sign-in and no reset by email', async () => {
+    expect((await s.call('POST', '/api/auth/sign-in/social', { body: { provider: 'google', callbackURL: '/app' } })).status).toBe(404)
+    expect((await s.call('POST', '/api/auth/request-password-reset', { body: { email: 'a@example.test' } })).status).toBe(404)
+  })
 
-  it('resets a password by email and ends old sessions', async () => {
+  it('changes a password with the same rules, and signs the other devices out', async () => {
     const omar = await s.person('Omar')
-    mail.length = 0
-    await s.call('POST', '/api/auth/request-password-reset', { body: { email: omar.email, redirectTo: '/reset' } })
-    const token = mail.find((m) => m.to === omar.email)!.text.match(/reset-password\/([^?\s]+)/)![1]
-    const reset = await s.call('POST', '/api/auth/reset-password', { body: { newPassword: 'a-brand-new-password', token } })
-    expect(reset.status).toBe(200)
-    expect((await omar.as('GET', '/api/teams')).status).toBe(401)
+    const phone = await s.call('POST', '/api/auth/sign-in/email', { body: { email: omar.email, password: omar.password } })
+    const phoneCookie = phone.response.cookies.map((c) => `${c.name}=${encodeURIComponent(c.value)}`).join('; ')
+    const change = (newPassword: string, currentPassword = omar.password) => omar.as('POST', '/api/auth/change-password', { currentPassword, newPassword, revokeOtherSessions: true })
+    expect((await change('short')).body.message).toMatch(/at least 15/)
+    expect((await change('a brand new long one', 'wrong-password-here')).status).toBe(400)
+    expect((await change('a brand new long one')).status).toBe(200)
+    expect((await s.call('GET', '/api/teams', { cookie: phoneCookie })).status).toBe(401)
+    expect((await s.call('POST', '/api/auth/sign-in/email', { body: { email: omar.email, password: 'a brand new long one' } })).status).toBe(200)
   })
 
-  it('answers a reset request the same way for an unknown email', async () => {
+  it('changes a name and organisation through one checked place', async () => {
     const lena = await s.person('Lena')
-    const ask = (email: string) => s.call('POST', '/api/auth/request-password-reset', { body: { email, redirectTo: '/reset' } })
-    expect((await ask('nobody@example.test')).body).toEqual((await ask(lena.email)).body)
+    expect((await lena.as('POST', '/api/auth/update-user', { name: 'Sneaky' })).status).toBe(404)
+    expect((await lena.as('PATCH', '/api/me', { name: '  ' })).status).toBe(400)
+    expect((await lena.as('PATCH', '/api/me', { name: ' Lena K ', organization: 'Hill School' })).status).toBe(204)
+    expect((await lena.as('GET', '/api/auth/get-session')).body.user.name).toBe('Lena K')
+    expect((await lena.as('GET', '/api/me')).body.organization).toBe('Hill School')
   })
 
-  it('sends people to Google with our own return address', async () => {
-    const { body } = await s.call('POST', '/api/auth/sign-in/social', { body: { provider: 'google', callbackURL: '/app' } })
-    const url = new URL(body.url)
-    expect(url.hostname).toBe('accounts.google.com')
-    expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/callback/google')
+  it('gives people a copy of their own data and nobody else\'s', async () => {
+    const [asha, ravi] = [await s.person('Asha'), await s.person('Ravi')]
+    const team = await s.makeTeam(asha)
+    await s.join(team, asha, ravi)
+    const [general] = (await asha.as('GET', `/api/teams/${team}/channels`)).body
+    const say = (p: typeof asha, body: string) => p.as('POST', `/api/channels/${general.id}/messages`, { id: randomUUID(), body })
+    await say(asha, 'Written by Asha')
+    await say(ravi, 'Written by Ravi')
+    const { response } = await asha.as('GET', '/api/me/data')
+    expect(response.headers['content-disposition']).toContain('attachment')
+    expect(response.body).toContain('Written by Asha')
+    expect(response.body).toContain(asha.email)
+    expect(response.body).not.toContain('Written by Ravi')
+    expect(response.body).not.toMatch(/"password"/)
   })
 
-  it('will not return people to another site after sign-in', async () => {
-    const { status } = await s.call('POST', '/api/auth/sign-in/social', { body: { provider: 'google', callbackURL: 'https://evil.example' } })
-    expect(status).toBe(403)
-  })
-
-  it('does not let someone mark their own email as verified', async () => {
-    const zed = await s.person('Zed')
-    await zed.as('POST', '/api/auth/update-user', { name: 'Zed', emailVerified: true })
-    const [row] = await s.db.select().from(user).where(eq(user.id, zed.id))
-    expect(row!.emailVerified).toBe(false)
+  it('deletes an account only with the password, and not while it owns a team', async () => {
+    const [asha, ravi] = [await s.person('Asha'), await s.person('Ravi')]
+    const team = await s.makeTeam(asha, 'Kite Club')
+    await s.join(team, asha, ravi)
+    const [general] = (await asha.as('GET', `/api/teams/${team}/channels`)).body
+    await ravi.as('POST', `/api/channels/${general.id}/messages`, { id: randomUUID(), body: 'I was here' })
+    const leave = (p: typeof asha, password?: string) => p.as('POST', '/api/auth/delete-user', { ...(password && { password }) })
+    expect((await leave(ravi)).status).toBe(400)
+    expect((await leave(ravi, 'not-the-password')).status).toBe(400)
+    expect((await leave(asha, asha.password)).body.message).toMatch(/Kite Club/)
+    expect((await leave(ravi, ravi.password)).status).toBe(200)
+    expect((await ravi.as('GET', '/api/teams')).status).toBe(401)
+    const { messages } = (await asha.as('GET', `/api/channels/${general.id}/messages`)).body
+    expect(messages.at(-1)).toMatchObject({ body: 'I was here', author: null, kind: 'text' })
+    expect(await s.db.select().from(user).where(eq(user.id, ravi.id))).toEqual([])
   })
 })
 
@@ -78,7 +120,7 @@ describe('requests', () => {
   it('needs a session for everything that is not public', async () => {
     expect((await s.call('GET', '/api/teams')).status).toBe(401)
     expect((await s.call('POST', '/api/teams', { body: { name: 'x', color: '#c5f82a' } })).status).toBe(401)
-    expect((await s.call('GET', '/api/config')).body).toEqual({ google: true, email: true, localOnly: true })
+    expect((await s.call('GET', '/api/config')).body).toEqual({ localOnly: true, operator: null, contact: null, pushKey: expect.any(String) })
   })
 
   it('refuses changes sent from another site', async () => {

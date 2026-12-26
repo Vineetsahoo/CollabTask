@@ -9,9 +9,10 @@ import { Avatar, Button, Empty, Failed, INPUT, Loading, Page } from '../ui.tsx'
 
 const KINDS: Record<string, ActivityKind[]> = {
   'Tasks added and finished': ['created', 'moved', 'deleted'],
-  'Changes to tasks': ['title', 'description', 'type', 'priority', 'assignee', 'labels', 'due', 'estimate', 'sprint', 'parent', 'link', 'unlink'],
+  'Changes to tasks': ['title', 'description', 'type', 'priority', 'assignee', 'labels', 'due', 'estimate', 'sprint', 'parent', 'link', 'unlink', 'start', 'repeat', 'hill', 'field'],
   'Comments and files': ['comment', 'file'],
   'Sprints and time': ['sprint-started', 'sprint-completed', 'time'],
+  'Decisions, pages and goals': ['decision', 'page', 'goal'],
   'People and set-up': ['joined', 'left', 'project', 'rule'],
 }
 

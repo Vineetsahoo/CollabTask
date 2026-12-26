@@ -1,4 +1,4 @@
-import { PRIORITIES, LOOKS, type Column, type ColumnKind, type Look, type Priority, type ProjectDetail, type Sprint, type TaskSummary, type TeamDetail } from '@collabtask/shared'
+import { FIELD_KINDS, PRIORITIES, LOOKS, TEMPLATES, type FieldKind, type ProjectField, type Column, type ColumnKind, type Look, type Priority, type ProjectDetail, type Sprint, type TaskSummary, type TeamDetail } from '@collabtask/shared'
 import { CollisionPriority } from '@dnd-kit/abstract'
 import { PointerActivationConstraints, PointerSensor, KeyboardSensor } from '@dnd-kit/dom'
 import { move } from '@dnd-kit/helpers'
@@ -6,10 +6,10 @@ import { DragDropProvider, useDroppable } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { api, ApiError, burndownQuery, projectQuery, projectsQuery, queries, tasksQuery } from '../api.ts'
+import { api, ApiError, burndownQuery, projectQuery, projectsQuery, queries, tasksQuery, templatesQuery } from '../api.ts'
 import { Burn } from '../charts.tsx'
 import { addDays, dateOf, isLate, localDay, plural } from '../format.ts'
 import { fly } from '../motion.ts'
@@ -17,6 +17,8 @@ import { newTask, useTaskLink, useTeam } from '../state.ts'
 import { canTake, Due, PRIORITY_NAMES, PriorityMark, TaskFacts, TaskLine } from '../task.tsx'
 import { Avatar, Balloon, BALLOONS, Button, ButtonLink, ConfirmButton, Dialog, Empty, ErrorNote, Failed, Field, INPUT, Loading, Page, TAB, Tabs, TaskTick, useAct } from '../ui.tsx'
 import { Lift } from './home.tsx'
+import { Month } from './calendar.tsx'
+import { Decisions, Hill, Requests, Timeline } from './plan.tsx'
 
 export function Projects() {
   const team = useTeam()
@@ -55,6 +57,8 @@ export function NewProject({ team, onClose }: { team: TeamDetail; onClose: () =>
   const [name, setName] = useState('')
   const [key, setKey] = useState<string>()
   const [look, setLook] = useState<Look>('coral')
+  const [template, setTemplate] = useState('plain')
+  const saved = useQuery(templatesQuery(team.id)).data ?? []
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   // Suggests short letters from the name: "Summer fair" becomes SF, "Website" becomes WEBS.
@@ -66,18 +70,30 @@ export function NewProject({ team, onClose }: { team: TeamDetail; onClose: () =>
         className="space-y-5" onSubmit={(e) => {
           e.preventDefault()
           setBusy(true)
-          api<{ id: string }>('POST', `/teams/${team.id}/projects`, { name, key: key ?? guess, look })
+          api<{ id: string }>('POST', `/teams/${team.id}/projects`, { name, key: key ?? guess, look, template })
             .then(async ({ id }) => { await queries.invalidateQueries({ queryKey: ['projects', team.id] }); onClose(); navigate(`/t/${team.id}/p/${id}/board`) }, (problem) => { setError(problem.message); setBusy(false) })
         }}
       >
         <Field label="Project name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />
         <Field label="Short letters" value={key ?? guess} onChange={(e) => setKey(e.target.value.toUpperCase())} required pattern="[A-Za-z][A-Za-z0-9]{1,5}" title="2 to 6 letters or numbers, starting with a letter" hint={`Tasks are numbered with these, like ${key || guess || 'FAIR'}-1.`} />
+        <label className="block font-bold">Start from
+          <select value={template} onChange={(e) => setTemplate(e.target.value)} className={`${INPUT} mt-1.5 font-medium`}>
+            {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}: {t.about}</option>)}
+            {saved.length > 0 && <optgroup label="Saved by your team">{saved.map((t) => <option key={t.id} value={t.id}>{t.name} ({plural(t.tasks, 'task')})</option>)}</optgroup>}
+          </select>
+          <TemplatePeek id={template} />
+        </label>
         <LookPicker value={look} onChange={setLook} />
         <ErrorNote>{error}</ErrorNote>
         <Button type="submit" disabled={busy} className="w-full">Start project</Button>
       </form>
     </Dialog>
   )
+}
+
+function TemplatePeek({ id }: { id: string }) {
+  const t = TEMPLATES.find((x) => x.id === id)
+  return t && <span className="mt-1.5 block text-sm font-medium text-soft">{t.data.columns.map((c) => c.name).join(', ')}{t.data.tasks.length > 0 && `. ${plural(t.data.tasks.length, 'task')} to start with.`}</span>
 }
 
 // ---- One project ----
@@ -87,11 +103,14 @@ const matches = (f: Filter, active?: Sprint) => (t: TaskSummary) =>
   (!f.who || (f.who === 'none' ? !t.assignee : t.assignee?.userId === f.who)) &&
   (!f.priority || t.priority === f.priority) && (f.sprint === 'all' || !active || t.sprintId === active.id)
 
+const VIEW_NAMES: Record<string, string> = { board: 'Board', backlog: 'Backlog', list: 'List', calendar: 'Calendar', timeline: 'Timeline', hill: 'Hill', decisions: 'Decisions', requests: 'Requests', settings: 'Settings' }
+
 export function Project() {
   const { projectId = '', view = 'board' } = useParams()
   const team = useTeam()
   const project = useQuery(projectQuery(projectId))
   const tasks = useQuery(tasksQuery(projectId))
+  const [month, setMonth] = useState(`${localDay().slice(0, 7)}-01`)
   const [filter, setFilter] = useState<Filter>({ text: '', who: '', priority: '', sprint: '' })
   const base = `/t/${team.id}/p/${projectId}`
 
@@ -102,7 +121,7 @@ export function Project() {
     return <Failed error={error} retry={() => { void project.refetch(); void tasks.refetch() }} />
   }
   const p = project.data
-  const views = ['board', 'backlog', 'list', ...(p.canEdit ? ['settings'] : [])]
+  const views = ['board', 'backlog', 'list', 'calendar', 'timeline', 'hill', 'decisions', ...(p.canEdit ? ['requests', 'settings'] : [])]
   if (!views.includes(view)) return <Navigate to={`${base}/board`} replace />
   const active = p.sprints.find((s) => s.state === 'active')
   const shown = tasks.data.filter(matches(view === 'board' ? filter : { ...filter, sprint: 'all' }, active))
@@ -116,11 +135,12 @@ export function Project() {
       <header className="sky sky-top on-sky mb-3 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-3xl p-4 sm:px-6">
         <div className="w-14 shrink-0"><div className="lift" style={{ '--p': 0, '--b': '54px', '--s': '14px' }}><Balloon look={p.look} /></div></div>
         <div className="min-w-0 flex-1 basis-48"><h1 className="text-3xl break-words sm:text-4xl">{p.name}</h1><p className="mt-2 font-semibold">{count.length ? `${done} of ${count.length} done` : 'No tasks yet'}{active && `. ${active.name} ends ${dateOf(active.endsOn!)}`}</p></div>
+        <ButtonLink look="glass" to={`/t/${team.id}/pages?place=${projectId}`}>Pages</ButtonLink>
         {p.canEdit && <Button look="bright" onClick={() => newTask.set({ projectId })}>New task</Button>}
       </header>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Tabs label="Project views">{views.map((v) => <NavLink key={v} to={`${base}/${v}`} className={TAB}>{{ board: 'Board', backlog: 'Backlog', list: 'List', settings: 'Settings' }[v]}</NavLink>)}</Tabs>
-        {view !== 'settings' && (
+        <Tabs label="Project views">{views.map((v) => <NavLink key={v} to={`${base}/${v}`} className={TAB}>{VIEW_NAMES[v]}</NavLink>)}</Tabs>
+        {!['hill', 'decisions', 'requests', 'settings'].includes(view) && (
           <div role="group" aria-label="Filters" className="grid basis-full grid-cols-2 gap-2 sm:flex sm:flex-1 sm:basis-0 sm:justify-end">
             <input type="search" aria-label="Find in this project" placeholder="Find a task" value={filter.text} onChange={(e) => set({ text: e.target.value })} className={`${INPUT} min-w-0 sm:max-w-44`} />
             <select aria-label="Person" value={filter.who} onChange={(e) => set({ who: e.target.value })} className={select}><option value="">Everyone</option><option value="none">No one yet</option>{canTake(team, p).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select>
@@ -130,7 +150,10 @@ export function Project() {
         )}
       </div>
       {view === 'board' ? <Board p={p} tasks={shown} sprintId={filter.sprint === 'all' ? undefined : active?.id} />
-        : view === 'backlog' ? <Backlog p={p} tasks={shown} /> : view === 'list' ? <List p={p} tasks={shown} team={team} /> : <ProjectSettings p={p} team={team} />}
+        : view === 'backlog' ? <Backlog p={p} tasks={shown} /> : view === 'list' ? <List p={p} tasks={shown} team={team} />
+        : view === 'calendar' ? <Month month={month} setMonth={setMonth} tasks={shown} canEdit={p.canEdit} projectId={projectId} onMoved={(id, dueOn) => queries.setQueryData<TaskSummary[]>(['tasks', projectId], (all) => all?.map((t) => (t.id === id ? { ...t, dueOn } : t)))} />
+        : view === 'timeline' ? <Timeline tasks={shown} /> : view === 'hill' ? <Hill p={p} tasks={tasks.data} />
+        : view === 'decisions' ? <Decisions p={p} team={team} /> : view === 'requests' ? <Requests p={p} team={team} /> : <ProjectSettings p={p} team={team} />}
     </div>
   )
 }
@@ -369,7 +392,8 @@ function List({ p, tasks, team }: { p: ProjectDetail; tasks: TaskSummary[]; team
           <thead><tr>
             {p.canEdit && <th className="w-12 pl-3"><input type="checkbox" aria-label="Pick all tasks" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length }} onChange={(e) => setPicked(new Set(e.target.checked ? rows.slice(0, 100).map((t) => t.id) : []))} className="size-5 align-middle" /></th>}
             {(Object.keys(SORTS) as SortKey[]).map((k) => (
-              <th key={k} aria-sort={sort.by === k ? (sort.down ? 'descending' : 'ascending') : undefined}><button type="button" onClick={() => setSort({ by: k, down: sort.by === k && !sort.down })} className="flex min-h-11 items-center gap-1 rounded-xl px-3 font-bold text-soft hover:text-ink">{k}{sort.by === k && (sort.down ? <ArrowDown aria-hidden className="size-4" /> : <ArrowUp aria-hidden className="size-4" />)}</button></th>
+              <Fragment key={k}><th aria-sort={sort.by === k ? (sort.down ? 'descending' : 'ascending') : undefined}><button type="button" onClick={() => setSort({ by: k, down: sort.by === k && !sort.down })} className="flex min-h-11 items-center gap-1 rounded-xl px-3 font-bold text-soft hover:text-ink">{k}{sort.by === k && (sort.down ? <ArrowDown aria-hidden className="size-4" /> : <ArrowUp aria-hidden className="size-4" />)}</button></th>
+                {k === 'Task' && p.fields.map((f) => <th key={f.id} className="px-3 font-bold whitespace-nowrap text-soft">{f.name}</th>)}</Fragment>
             ))}
           </tr></thead>
           <tbody>
@@ -377,6 +401,7 @@ function List({ p, tasks, team }: { p: ProjectDetail; tasks: TaskSummary[]; team
               <tr key={t.id} className="border-t border-line hover:bg-mist">
                 {p.canEdit && <td className="pl-3"><input type="checkbox" aria-label={`Pick ${t.title}`} checked={picked.has(t.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (!n.delete(t.id)) n.add(t.id); return n })} className="size-5 align-middle" /></td>}
                 <td className="px-3 py-2.5"><Link to={link(t.id)} className="block rounded-md"><span className={`block font-bold break-words ${t.kind === 'done' ? 'text-soft line-through' : ''}`}>{t.title}</span><span className="text-sm text-soft">{t.key}{t.blocked && ', blocked'}{t.labels.length > 0 && `, ${t.labels.join(', ')}`}</span></Link></td>
+                {p.fields.map((f) => <td key={f.id} className="max-w-48 px-3 break-words">{fieldText(f, t)}</td>)}
                 <td className="px-3 whitespace-nowrap">{t.column}</td>
                 <td className="px-3">{t.assignee ? <span className="flex items-center gap-2 whitespace-nowrap"><Avatar name={t.assignee.name} className="size-7 text-[0.7rem]" />{t.assignee.name}</span> : <span className="text-soft">No one yet</span>}</td>
                 <td className="px-3 whitespace-nowrap"><PriorityMark priority={t.priority} named /></td>
@@ -390,7 +415,40 @@ function List({ p, tasks, team }: { p: ProjectDetail; tasks: TaskSummary[]; team
   )
 }
 
+const fieldText = (f: ProjectField, t: TaskSummary) => { const v = t.fields[f.id]; return v === undefined ? null : f.kind === 'date' ? dateOf(String(v)) : f.kind === 'number' ? Number(v).toLocaleString() : v }
+
 // ---- Settings ----
+const FIELD_NAMES: Record<FieldKind, string> = { text: 'Text', number: 'Number', date: 'Date', choice: 'A choice' }
+
+function OwnFields({ p }: { p: ProjectDetail }) {
+  const act = useAct()
+  const [kind, setKind] = useState<FieldKind>('text')
+  return (
+    <section aria-labelledby="fields" className="rounded-3xl bg-white p-5 sm:p-6">
+      <h2 id="fields" className="text-2xl">Your own fields</h2><p className="mt-1 text-soft">Something every task here should have, such as a cost, a contact or a size.</p>
+      <ul className="mt-3">{p.fields.map((f) => <li key={f.id} className="settle flex min-h-12 items-center gap-3"><strong className="min-w-0 break-words">{f.name}</strong><span className="min-w-0 flex-1 break-words text-soft">{FIELD_NAMES[f.kind]}{f.options.length > 0 && `: ${f.options.join(', ')}`}</span><ConfirmButton look="bare" className="px-3" aria-label={`Remove ${f.name}`} title={`Remove ${f.name}?`} detail="What was filled in for it goes too, on every task here." action="Remove" onConfirm={() => act.mutate(() => api('DELETE', `/projects/${p.id}/fields/${f.id}`))}><Trash2 aria-hidden className="size-5" /></ConfirmButton></li>)}</ul>
+      <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget, data = new FormData(form); act.mutate(() => api('POST', `/projects/${p.id}/fields`, { name: data.get('name'), kind, options: String(data.get('options') ?? '').split(',').map((o) => o.trim()).filter(Boolean) }), { onSuccess: () => form.reset() }) }}>
+        <input name="name" required maxLength={40} aria-label="New field name" placeholder="New field" className={`${INPUT} min-w-0 flex-1 basis-40`} />
+        <select aria-label="Kind of field" value={kind} onChange={(e) => setKind(e.target.value as FieldKind)} className={`${INPUT} w-auto!`}>{FIELD_KINDS.map((k) => <option key={k} value={k}>{FIELD_NAMES[k]}</option>)}</select>
+        {kind === 'choice' && <input name="options" required aria-label="Choices, separated by commas" placeholder="Small, Medium, Large" className={`${INPUT} order-last basis-full`} />}
+        <Button type="submit" look="quiet" disabled={act.isPending}>Add field</Button>
+      </form>
+    </section>
+  )
+}
+
+function SaveTemplate({ p }: { p: ProjectDetail }) {
+  const act = useAct()
+  const saved = useQuery(templatesQuery(p.teamId)).data ?? []
+  return (
+    <section aria-labelledby="template" className="rounded-3xl bg-white p-5 sm:p-6">
+      <h2 id="template" className="text-2xl">Use this again</h2><p className="mt-1 text-soft">Saves the columns, fields and tasks as a template for your team. People, dates, comments and files are left out.</p>
+      <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget, name = new FormData(form).get('name'); act.mutate(() => api('POST', `/projects/${p.id}/template`, { name }), { onSuccess: () => { form.reset(); toast('Saved. Pick it when you start a project.') } }) }}><input name="name" required maxLength={60} aria-label="Template name" placeholder="Template name" defaultValue={p.name} className={`${INPUT} min-w-0 flex-1 basis-48`} /><Button type="submit" look="quiet" disabled={act.isPending}>Save as template</Button></form>
+      {saved.length > 0 && <ul aria-label="Saved templates" className="mt-3">{saved.map((t) => <li key={t.id} className="settle flex min-h-12 items-center gap-3"><strong className="min-w-0 break-words">{t.name}</strong><span className="min-w-0 flex-1 text-soft">{plural(t.tasks, 'task')}{t.by && `, saved by ${t.by}`}</span><ConfirmButton look="bare" className="px-3" aria-label={`Delete the template ${t.name}`} title={`Delete ${t.name}?`} detail="Projects already made from it stay as they are." action="Delete" onConfirm={() => act.mutate(() => api('DELETE', `/templates/${t.id}`))}><Trash2 aria-hidden className="size-5" /></ConfirmButton></li>)}</ul>}
+    </section>
+  )
+}
+
 const KIND_NAMES: Record<ColumnKind, string> = { todo: 'Not started', doing: 'In progress', done: 'Finished' }
 
 function ProjectSettings({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
@@ -429,6 +487,8 @@ function ProjectSettings({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
         </ul>
         <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const name = new FormData(form).get('name'); act.mutate(() => api('POST', `/projects/${p.id}/columns`, { name, kind: 'doing' }), { onSuccess: () => form.reset() }) }}><input name="name" required maxLength={40} aria-label="New column name" placeholder="New column" className={INPUT} /><Button type="submit" look="quiet">Add column</Button></form>
       </section>
+      <OwnFields p={p} />
+      <SaveTemplate p={p} />
       {p.canManage && guests.length > 0 && (
         <section aria-labelledby="guests" className={box}>
           <h2 id="guests" className="text-2xl">Guests in this project</h2><p className="mt-1 text-soft">Guests see only the projects you add them to. They can comment, but not change tasks.</p>

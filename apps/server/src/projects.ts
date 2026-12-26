@@ -1,5 +1,5 @@
 import {
-  columnInput, completeSprintInput, createProjectInput, createSprintInput, orderInput, startSprintInput, updateProjectInput, updateSprintInput,
+  columnInput, completeSprintInput, createProjectInput, createSprintInput, orderInput, startSprintInput, TEMPLATES, timeZone as zone, updateProjectInput, updateSprintInput,
   type Burndown, type ProjectDetail, type ProjectSummary, type Sprint,
 } from '@collabtask/shared'
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm'
@@ -9,7 +9,7 @@ import { HttpError, parseId, requireMaker, requireMember, requireProject, type D
 import type { Database } from './db.ts'
 import { record, visibleProject } from './history.ts'
 import type { Live } from './live.ts'
-import { boardColumn, project, projectGuest, sprint, task, teamMember } from './schema.ts'
+import { boardColumn, project, projectField, projectGuest, projectTemplate, sprint, task, teamMember } from './schema.ts'
 
 type TeamParams = { Params: { teamId: string } }
 type ProjectParams = { Params: { projectId: string } }
@@ -47,12 +47,21 @@ export function projectRoutes(app: FastifyInstance, db: Database, live: Live) {
 
   app.post<TeamParams>('/api/teams/:teamId/projects', async (req, reply) => {
     const { team } = await requireMaker(db, req.params.teamId, req.userId)
-    const input = createProjectInput.parse(req.body)
+    const { template, ...input } = createProjectInput.parse(req.body)
+    const [own] = z.uuid().safeParse(template).success
+      ? await db.select({ data: projectTemplate.data }).from(projectTemplate).where(and(eq(projectTemplate.id, template), eq(projectTemplate.teamId, team.id))) : []
+    const start = own?.data ?? TEMPLATES.find((t) => t.id === template)?.data
+    if (!start) throw new HttpError(404, 'That template was deleted. Pick another one.')
     const id = await live.save(async (tx, tell) => {
       const [made] = await tx.insert(project).values({ ...input, teamId: team.id, createdBy: req.userId }).onConflictDoNothing().returning()
       if (!made) throw new HttpError(409, `Another project already uses ${input.key}. Pick different letters.`)
-      await tx.insert(boardColumn).values(([['To do', 'todo'], ['In progress', 'doing'], ['Review', 'doing'], ['Done', 'done']] as const)
-        .map(([name, kind], position) => ({ projectId: made.id, name, kind, position })))
+      const columns = await tx.insert(boardColumn).values(start.columns.map((c, position) => ({ ...c, projectId: made.id, position }))).returning()
+      columns.sort((a, b) => a.position - b.position)
+      if (start.fields?.length) await tx.insert(projectField).values(start.fields.map((f) => ({ ...f, projectId: made.id })))
+      if (start.tasks.length) {
+        await tx.insert(task).values(start.tasks.map(({ column = 0, ...t }, i) => ({ ...t, projectId: made.id, number: i + 1, position: i, columnId: columns[column]!.id, reporterId: req.userId })))
+        await tx.update(project).set({ lastNumber: start.tasks.length }).where(eq(project.id, made.id))
+      }
       await record(tx, { teamId: team.id, projectId: made.id, actorId: req.userId, kind: 'project', title: made.name })
       tell.projects.add(made.id)
       return made.id
@@ -63,12 +72,13 @@ export function projectRoutes(app: FastifyInstance, db: Database, live: Live) {
 
   app.get<ProjectParams>('/api/projects/:projectId', async (req): Promise<ProjectDetail> => {
     const { project: p, canEdit, canManage } = await requireProject(db, req.params.projectId, req.userId)
-    const [columns, sprints, guests] = await Promise.all([
+    const [columns, sprints, guests, fields] = await Promise.all([
       db.select({ id: boardColumn.id, name: boardColumn.name, kind: boardColumn.kind, wipLimit: boardColumn.wipLimit }).from(boardColumn).where(eq(boardColumn.projectId, p.id)).orderBy(asc(boardColumn.position)),
       db.select().from(sprint).where(eq(sprint.projectId, p.id)).orderBy(asc(sprint.createdAt)),
       db.select({ id: projectGuest.userId }).from(projectGuest).where(eq(projectGuest.projectId, p.id)),
+      db.select({ id: projectField.id, name: projectField.name, kind: projectField.kind, options: projectField.options }).from(projectField).where(eq(projectField.projectId, p.id)).orderBy(asc(projectField.createdAt), asc(projectField.name)),
     ])
-    return { id: p.id, teamId: p.teamId, name: p.name, key: p.key, look: p.look, columns, sprints: sprints.map(toSprint), guestIds: guests.map((g) => g.id), canEdit, canManage }
+    return { id: p.id, teamId: p.teamId, name: p.name, key: p.key, look: p.look, columns, sprints: sprints.map(toSprint), guestIds: guests.map((g) => g.id), fields, canEdit, canManage }
   })
 
   app.patch<ProjectParams>('/api/projects/:projectId', async (req, reply) => {
@@ -263,6 +273,4 @@ export function projectRoutes(app: FastifyInstance, db: Database, live: Live) {
 }
 
 /** Days start and end where the reader is, not where the server is. */
-export const timeZone = z.string().max(60).default('UTC').refine((tz) => {
-  try { return !!new Intl.DateTimeFormat('en', { timeZone: tz }) } catch { return false }
-}, 'Unknown time zone.')
+export const timeZone = zone.default('UTC')

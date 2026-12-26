@@ -1,14 +1,15 @@
-import { duration, type ProjectSummary } from '@collabtask/shared'
+import { duration, noticeLink, noticeTitle, type ProjectSummary } from '@collabtask/shared'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { activityQuery, auth, channelsQuery, noticesQuery, projectsQuery, timeQuery } from '../api.ts'
+import { activityQuery, auth, awayQuery, channelsQuery, noticesQuery, projectsQuery, savedQuery, timeQuery } from '../api.ts'
 import { addDays, localDay, plural, weekdayOf, when } from '../format.ts'
 import { newTask, useTeam } from '../state.ts'
 import { Sentence, TaskLine } from '../task.tsx'
 import { Avatar, Balloon, Button, ButtonLink, Loading } from '../ui.tsx'
-import { noticeLink, noticeTitle } from './notices.tsx'
+import { needsYou } from './away.tsx'
+import { authorOf } from './chat.tsx'
 import { NewProject } from './project.tsx'
 import { useMyTasks } from './tasks.tsx'
 
@@ -71,6 +72,7 @@ export function Home() {
 
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-[1.35fr_1fr]">
         <div className="grid min-w-0 gap-3">
+          <Returned />
           <GettingStarted projects={all.length} />
           <section aria-labelledby="yours" className="rounded-3xl bg-white p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3 px-2"><h2 id="yours" className="text-2xl">Yours to do</h2>{mine.tasks.length > 0 && <ButtonLink look="quiet" to={`${base}/my-tasks`}>See all</ButtonLink>}</div>
@@ -78,7 +80,7 @@ export function Home() {
           </section>
           <Recent />
         </div>
-        <div className="grid min-w-0 gap-3"><WaitingForYou /><Week /></div>
+        <div className="grid min-w-0 gap-3"><WaitingForYou /><SavedForYou /><Week /></div>
       </div>
       {starting && <NewProject team={team} onClose={() => setStarting(false)} />}
     </div>
@@ -116,6 +118,32 @@ function GettingStarted({ projects }: { projects: number }) {
   )
 }
 
+/** Shown once to someone who comes back after a while. */
+function Returned() {
+  const team = useTeam()
+  const away = useQuery(awayQuery(team.id)).data
+  if (!away?.returned) return null
+  const facts = [away.decisions.length && plural(away.decisions.length, 'decision'), away.done.length && `${plural(away.done.length, 'task')} done`, needsYou(away) && plural(needsYou(away), 'thing needs you', 'things need you')].filter((f) => typeof f === 'string')
+  return (
+    <section aria-labelledby="away" className="settle flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-lime p-5 sm:p-6">
+      <div className="min-w-0"><h2 id="away" className="text-2xl">While you were away</h2><p className="mt-1.5 text-lg">{facts.length ? `${facts.join(', ')}.` : 'It was quiet.'}</p></div>
+      <ButtonLink to={`/t/${team.id}/away`}>Catch me up</ButtonLink>
+    </section>
+  )
+}
+
+function SavedForYou() {
+  const team = useTeam()
+  const saved = useQuery(savedQuery(team.id)).data?.filter((s) => !s.message.deleted) ?? []
+  if (!saved.length) return null
+  return (
+    <section aria-labelledby="saved" className="rounded-3xl bg-white p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3"><h2 id="saved" className="text-2xl">Saved</h2><ButtonLink look="quiet" to={`/t/${team.id}/saved`}>See all</ButtonLink></div>
+      <ul className="mt-2">{saved.slice(0, 3).map(({ message: m, channelName, remindAt }) => <li key={m.id}><Link to={`/t/${team.id}/chat/${m.channelId}?thread=${m.parentId ?? m.id}`} className="-mx-2 block rounded-2xl px-2 py-2 hover:bg-mist"><span className="line-clamp-2 font-semibold break-words">{m.body || m.forwarded?.body || 'A file'}</span><span className="text-sm text-soft">{authorOf(m)} in {channelName}{remindAt && `. Reminder ${when(remindAt)}`}</span></Link></li>)}</ul>
+    </section>
+  )
+}
+
 function Recent() {
   const team = useTeam()
   const rows = useInfiniteQuery(activityQuery(team.id)).data?.pages[0]?.slice(0, 7) ?? []
@@ -131,15 +159,15 @@ function Recent() {
 function WaitingForYou() {
   const team = useTeam()
   const notices = useQuery(noticesQuery(team.id)).data ?? []
-  const waiting = notices.filter((n) => !n.read && ['mention', 'reply', 'comment', 'request'].includes(n.kind))
+  const waiting = notices.filter((n) => !n.read && ['mention', 'reply', 'comment', 'request', 'form', 'checkin', 'unsent'].includes(n.kind))
   const n = waiting[0]
   if (!n) return null
   return (
     <section aria-labelledby="waiting" className="settle rounded-3xl bg-ink p-6 text-white">
       <h2 id="waiting" className="text-2xl">Waiting for you</h2>
-      <p className="mt-4 flex items-center gap-3 font-semibold"><Avatar name={n.from ?? '?'} className="size-9 text-xs" />{noticeTitle(n)}</p>
+      <p className="mt-4 flex items-center gap-3 font-semibold"><Avatar name={n.from ?? '?'} className="size-9 text-xs" />{noticeTitle(n.kind, n.from ?? 'Someone')}</p>
       <p className="mt-3 line-clamp-4 text-xl leading-snug break-words">{n.text}</p>
-      <div className="on-sky mt-5 flex flex-wrap items-center gap-3"><ButtonLink look="bright" to={noticeLink(team.id, n)}>{n.kind === 'request' ? 'See the request' : 'Reply'}</ButtonLink>{waiting.length > 1 && <span className="text-white/80">and {plural(waiting.length - 1, 'more', 'more')}</span>}</div>
+      <div className="on-sky mt-5 flex flex-wrap items-center gap-3"><ButtonLink look="bright" to={noticeLink(team.id, n)}>{{ request: 'See the request', form: 'See the request', checkin: 'Answer', unsent: 'See the group' }[n.kind as string] ?? 'Reply'}</ButtonLink>{waiting.length > 1 && <span className="text-white/80">and {plural(waiting.length - 1, 'more', 'more')}</span>}</div>
     </section>
   )
 }

@@ -1,5 +1,5 @@
 import {
-  MAX_FILE, type Activity, type AppConfig, type Burndown, type ChannelDetail, type ChannelSummary, type FileInfo, type Invite, type Message, type MessagePage,
+  MAX_FILE, type Away, type Calendar, type Checkin, type Decision, type FormDetail, type Goal, type Later, type Load, type Me, type PageDetail, type PageInfo, type PageVersion, type Round, type Saved, type SavedTemplate, type Activity, type AppConfig, type Burndown, type ChannelDetail, type ChannelSummary, type FileInfo, type Invite, type Message, type MessagePage,
   type Notification, type ProjectDetail, type ProjectSummary, type Report, type Rule, type TaskDetail, type TaskSummary, type TeamDetail, type TeamSummary, type TimeEntry,
 } from '@collabtask/shared'
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
@@ -78,7 +78,32 @@ export const activityQuery = (team: string, filter: Record<string, string> = {})
   initialPageParam: 0,
   getNextPageParam: (page) => (page.length === 50 ? page.at(-1)!.id : undefined),
 })
-const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+export const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
 export const timeQuery = (team: string, filter: Record<string, string>) => get<TimeEntry[]>(['time', team, filter], `/teams/${team}/time?${new URLSearchParams({ tz, ...filter })}`)
 export const reportQuery = (team: string, filter: Record<string, string>) => get<Report>(['report', team, filter], `/teams/${team}/report?${new URLSearchParams({ tz, ...filter })}`)
 export const burndownQuery = (sprint: string) => get<Burndown>(['burndown', sprint], `/sprints/${sprint}/burndown?tz=${encodeURIComponent(tz)}`)
+export const meQuery = get<Me>(['me'], '/me')
+export const laterQuery = (team: string) => get<Later[]>(['later', team], `/teams/${team}/later`)
+export const savedQuery = (team: string) => get<Saved[]>(['saved', team], `/teams/${team}/saved`)
+export const awayQuery = (team: string) => get<Away>(['away', team], `/teams/${team}/away`)
+export const decisionsQuery = (project: string) => get<Decision[]>(['decisions', project], `/projects/${project}/decisions`)
+export const calendarQuery = (team: string, from: string, to: string, projectId?: string) => get<Calendar>(['calendar', team, from, to, projectId], `/teams/${team}/calendar?${new URLSearchParams({ from, to, tz, ...(projectId && { projectId }) })}`)
+export const workloadQuery = (team: string) => get<Load[]>(['workload', team], `/teams/${team}/workload?tz=${encodeURIComponent(tz)}`)
+export const goalsQuery = (team: string) => get<Goal[]>(['goals', team], `/teams/${team}/goals`)
+export const templatesQuery = (team: string) => get<SavedTemplate[]>(['templates', team], `/teams/${team}/templates`)
+export const formQuery = (project: string) => get<{ form: FormDetail | null }>(['form', project], `/projects/${project}/form`)
+export const pagesQuery = (team: string) => get<PageInfo[]>(['pages', team], `/teams/${team}/pages`)
+export const pageQuery = (id: string) => get<PageDetail>(['page', id], `/pages/${id}`)
+export const versionsQuery = (id: string) => get<PageVersion[]>(['versions', id], `/pages/${id}/versions`)
+export const checkinsQuery = (team: string) => get<Checkin[]>(['checkins', team], `/teams/${team}/checkins`)
+export const roundsQuery = (id: string) => get<Round[]>(['rounds', id], `/checkins/${id}/rounds`)
+
+/** An id made here, so sending twice can't post twice. randomUUID only exists on https and localhost, and phones may open this over plain http on your own network. */
+export const newId = () => {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6]! & 15) | 64
+  b[8] = (b[8]! & 63) | 128
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}

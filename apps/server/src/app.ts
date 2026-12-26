@@ -8,19 +8,25 @@ import { fromNodeHeaders } from 'better-auth/node'
 import Fastify from 'fastify'
 import { ZodError } from 'zod'
 import { HttpError } from './access.ts'
+import { alertRoutes, createAlerts, type SendPush } from './alerts.ts'
 import { createAuth } from './auth.ts'
 import type { Database } from './db.ts'
-import type { SendEmail } from './email.ts'
 import type { Env } from './env.ts'
 import { insightRoutes } from './insight.ts'
 import { inviteRoutes } from './invites.ts'
 import { chatRoutes } from './chat.ts'
 import { fileRoutes } from './files.ts'
-import { historyRoutes, remindAboutDueTasks } from './history.ts'
+import { formRoutes } from './forms.ts'
+import { historyRoutes } from './history.ts'
+import { clockRoutine } from './clock.ts'
 import { createLive } from './live.ts'
+import { meRoutes } from './me.ts'
+import { planRoutes } from './planning.ts'
 import { projectRoutes } from './projects.ts'
 import { taskRoutes } from './tasks.ts'
+import { talkRoutes } from './talk.ts'
 import { teamRoutes } from './teams.ts'
+import { togetherRoutes } from './together.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -35,11 +41,12 @@ declare module 'fastify' {
 const WEB = fileURLToPath(new URL('../../web/dist', import.meta.url))
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
-export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env; db: Database; sendEmail?: SendEmail; limits?: boolean }) {
+export async function buildApp({ env, db, sendPush, limits = true }: { env: Env; db: Database; sendPush?: SendPush; limits?: boolean }) {
   const https = env.PUBLIC_URL.startsWith('https:')
   const app = Fastify({ trustProxy: (_address, hop) => hop < env.PROXY_HOPS, bodyLimit: 100_000 })
-  const live = createLive(app.server, env.PUBLIC_URL, db)
-  const auth = createAuth({ env, db, sendEmail, onPasswordReset: live.disconnectUser, rateLimit: limits })
+  const alerts = await createAlerts(db, env, sendPush)
+  const live = createLive(app.server, env.PUBLIC_URL, db, alerts.deliver)
+  const auth = createAuth({ env, db, disconnect: live.disconnectUser, rateLimit: limits })
   live.start(auth)
   app.addHook('preClose', async () => void (await live.io.close()))
 
@@ -108,9 +115,10 @@ export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env
   })
 
   app.get('/api/config', { config: { public: true } }, (): AppConfig => ({
-    google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-    email: !!sendEmail,
     localOnly: LOCAL_HOSTS.includes(new URL(env.PUBLIC_URL).hostname),
+    operator: env.OPERATOR_NAME ?? null,
+    contact: env.CONTACT_EMAIL ?? null,
+    pushKey: alerts.publicKey,
   }))
   app.get('/api/health', { config: { public: true } }, () => ({ ok: true }))
   teamRoutes(app, db, live)
@@ -121,11 +129,14 @@ export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env
   projectRoutes(app, db, live)
   taskRoutes(app, db, live)
   insightRoutes(app, db, live)
+  meRoutes(app, db, live)
+  alertRoutes(app, db, alerts)
+  talkRoutes(app, db, live)
+  togetherRoutes(app, db, live)
+  planRoutes(app, db, live)
+  formRoutes(app, db, live, env.PUBLIC_URL)
 
-  const remind = () => void remindAboutDueTasks(live).catch((error) => console.error('Could not send reminders:', error.message))
-  const reminders = setInterval(remind, 15 * 60_000)
-  app.addHook('onReady', async () => remind())
-  app.addHook('preClose', async () => clearInterval(reminders))
+  clockRoutine(app, db, live)
 
   const hasWeb = existsSync(WEB)
   if (hasWeb) {

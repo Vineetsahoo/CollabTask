@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
+import { TERMS_VERSION } from '@collabtask/shared'
 import pg from 'pg'
+import type { SendPush } from '../src/alerts.ts'
 import { buildApp } from '../src/app.ts'
 import { openDatabase } from '../src/db.ts'
-import type { SendEmail } from '../src/email.ts'
 import { loadEnv } from '../src/env.ts'
 
 const SERVER = process.env.TEST_DATABASE_SERVER ?? 'postgres://collabtask:collabtask@localhost:5433'
@@ -16,14 +17,14 @@ async function admin(sql: string) {
 }
 
 /** A complete server with its own empty database, so test files can run side by side. */
-export async function startTestServer({ sendEmail, limits = false, env = {} }: { sendEmail?: SendEmail; limits?: boolean; env?: Record<string, string> } = {}) {
+export async function startTestServer({ sendPush, limits = false, env = {} }: { sendPush?: SendPush; limits?: boolean; env?: Record<string, string> } = {}) {
   const name = `collabtask_test_${randomUUID().replaceAll('-', '')}`
   await admin(`create database ${name}`)
   const { db, close } = await openDatabase(`${SERVER}/${name}`)
   const app = await buildApp({
     env: loadEnv({ PUBLIC_URL, DATABASE_URL: 'unused', AUTH_SECRET: 'only-for-tests-only-for-tests-only', ...env }),
     db,
-    sendEmail,
+    sendPush,
     limits,
   })
   await app.listen({ port: 0, host: '127.0.0.1' })
@@ -43,7 +44,7 @@ export async function startTestServer({ sendEmail, limits = false, env = {} }: {
   async function person(name: string) {
     const email = `person${++count}@example.test`
     const password = 'a-long-test-password'
-    const { response, body } = await call('POST', '/api/auth/sign-up/email', { body: { name, email, password } })
+    const { response, body } = await call('POST', '/api/auth/sign-up/email', { body: { name, email, password, termsVersion: TERMS_VERSION } })
     if (response.statusCode !== 200) throw new Error(`Sign-up failed: ${response.body}`)
     const cookie = response.cookies.map((c) => `${c.name}=${encodeURIComponent(c.value)}`).join('; ')
     const as = (method: string, url: string, data?: unknown) => call(method, url, { cookie, body: data })

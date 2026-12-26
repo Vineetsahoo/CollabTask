@@ -1,8 +1,9 @@
 import type { Server as HttpServer } from 'node:http'
 import { fromNodeHeaders } from 'better-auth/node'
-import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import { Server } from 'socket.io'
 import { requireChannel } from './access.ts'
+import type { Alert } from './alerts.ts'
 import type { Auth } from './auth.ts'
 import type { Database } from './db.ts'
 import { channel, channelMember, project, projectGuest, teamMember, user } from './schema.ts'
@@ -18,6 +19,8 @@ export class Tell {
   notices = new Set<string>()
   /** Someone's own access changed, so their page should ask for everything again. */
   people = new Set<string>()
+  /** Sent to phones and computers that allow it, after everything is saved. */
+  alerts: Alert[] = []
 }
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
@@ -25,7 +28,7 @@ export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
  * Tells open pages that something changed. Events carry no content: the page asks the normal,
  * permission-checked API again, so a live event can never leak what someone may not see.
  */
-export function createLive(httpServer: HttpServer, publicUrl: string, db: Database) {
+export function createLive(httpServer: HttpServer, publicUrl: string, db: Database, deliver?: (alerts: Alert[]) => Promise<void>) {
   const io = new Server(httpServer, {
     serveClient: false,
     maxHttpBufferSize: 100_000,
@@ -71,9 +74,14 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
     for (const t of teams) io.to(teamRoom(t.id)).emit('presence', t.id)
   }
 
+  /** Four hours without the app open counts as away, and is worth a summary on return. */
+  const cameBack = (userId: string) => db.update(user).set({ awayFrom: sql`${user.lastSeenAt}`, lastSeenAt: new Date() })
+    .where(and(eq(user.id, userId), lt(user.lastSeenAt, new Date(Date.now() - 4 * 3_600_000))))
+
   return {
     io,
     isOnline: (userId: string) => online.has(userId),
+    onlineNow: () => [...online.keys()],
 
     /** Saves first, then announces. If saving fails, nobody is told anything. */
     async save<T>(change: (tx: Tx, tell: Tell) => Promise<T>): Promise<T> {
@@ -81,6 +89,8 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
       const result = await db.transaction((tx) => change(tx, tell))
       // The change is already safe, so a failed announcement must not look like a failed save.
       await announce(tell).catch((error) => console.error('Could not announce a change:', error))
+      // Not waited for: a slow alert service must not slow down sending a message.
+      if (tell.alerts.length) void deliver?.(tell.alerts).catch((error) => console.error('Could not send alerts:', error.message))
       return result
     },
 
@@ -103,7 +113,7 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
         const me: string = socket.data.userId
         const quietly = (work: Promise<unknown>) => void work.catch((error) => console.error('Live update failed:', error.message))
         online.set(me, (online.get(me) ?? 0) + 1)
-        if (online.get(me) === 1) quietly(presence(me))
+        if (online.get(me) === 1) quietly(cameBack(me).then(() => presence(me)))
 
         let lastTyped = 0
         socket.on('typing', (channelId: unknown) => {

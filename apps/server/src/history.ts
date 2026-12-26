@@ -1,11 +1,11 @@
 import type { Activity, ActivityKind, Notification } from '@collabtask/shared'
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { requireMember, type Db } from './access.ts'
 import type { Database } from './db.ts'
 import type { Live, Tell } from './live.ts'
-import { activity, boardColumn, notification, project, projectGuest, task, teamMember, user } from './schema.ts'
+import { activity, notification, project, projectGuest, user } from './schema.ts'
 
 export type Entry = Omit<typeof activity.$inferInsert, 'id' | 'at'>
 /** Always called inside the same transaction as the change, so the history can't drift from the truth. */
@@ -16,31 +16,23 @@ type Notice = Omit<typeof notification.$inferInsert, 'id' | 'createdAt' | 'readA
 export async function notify(tx: Db, tell: Tell, userIds: (string | null | undefined)[], notice: Notice) {
   const people = [...new Set(userIds)].filter((id): id is string => !!id && id !== notice.actorId)
   if (!people.length) return
-  await tx.insert(notification).values(people.map((userId) => ({ ...notice, userId, text: notice.text.slice(0, 200) }))).onConflictDoNothing()
-  people.forEach((id) => tell.notices.add(id))
+  const text = notice.text.slice(0, 200)
+  const added = await tx.insert(notification).values(people.map((userId) => ({ ...notice, userId, text }))).onConflictDoNothing().returning({ id: notification.userId })
+  added.forEach((n) => tell.notices.add(n.id))
+  if (added.length) tell.alerts.push({ ...notice, actorId: notice.actorId ?? null, userIds: added.map((n) => n.id), text })
 }
 
 /** The part of a query that hides projects a guest was not added to. */
 export const visibleProject = (userId: string, guest: boolean) =>
   guest ? sql`exists (select 1 from ${projectGuest} where ${projectGuest.projectId} = ${project.id} and ${projectGuest.userId} = ${userId})` : undefined
 
-/** Reminds people once about each open task that is due tomorrow, today or already late. */
-export async function remindAboutDueTasks(live: Live) {
-  await live.save(async (tx, tell) => {
-    const soon = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
-    const due = await tx
-      .select({ id: task.id, title: task.title, dueOn: task.dueOn, userId: task.assigneeId, teamId: project.teamId })
-      .from(task)
-      .innerJoin(project, eq(project.id, task.projectId))
-      .innerJoin(teamMember, and(eq(teamMember.teamId, project.teamId), eq(teamMember.userId, task.assigneeId)))
-      .innerJoin(boardColumn, eq(boardColumn.id, task.columnId))
-      .where(and(ne(boardColumn.kind, 'done'), lte(task.dueOn, soon),
-        sql`not exists (select 1 from ${notification} where ${notification.onceKey} = 'due:' || ${task.id} || ':' || ${task.dueOn} || ':' || ${task.assigneeId})`))
-      .limit(500)
-    for (const t of due) {
-      await notify(tx, tell, [t.userId], { teamId: t.teamId, kind: 'due', text: t.title, taskId: t.id, onceKey: `due:${t.id}:${t.dueOn}:${t.userId}` })
-    }
-  })
+export async function listNotices(db: Db, where: SQL | undefined, limit: number): Promise<Notification[]> {
+  const rows = await db.select({ n: notification, name: user.name }).from(notification)
+    .leftJoin(user, eq(user.id, notification.actorId)).where(where).orderBy(desc(notification.createdAt)).limit(limit)
+  return rows.map(({ n, name }) => ({
+    id: n.id, kind: n.kind, at: n.createdAt.toISOString(), read: !!n.readAt, from: name, text: n.text,
+    channelId: n.channelId, messageId: n.messageId, taskId: n.taskId, projectId: n.projectId,
+  }))
 }
 
 const activityQuery = z.object({
@@ -84,17 +76,7 @@ export function historyRoutes(app: FastifyInstance, db: Database, live: Live) {
 
   app.get<{ Params: { teamId: string } }>('/api/teams/:teamId/notifications', async (req): Promise<Notification[]> => {
     const { team } = await requireMember(db, req.params.teamId, req.userId)
-    const rows = await db
-      .select({ n: notification, name: user.name })
-      .from(notification)
-      .leftJoin(user, eq(user.id, notification.actorId))
-      .where(and(eq(notification.userId, req.userId), eq(notification.teamId, team.id)))
-      .orderBy(desc(notification.createdAt))
-      .limit(60)
-    return rows.map(({ n, name }) => ({
-      id: n.id, kind: n.kind, at: n.createdAt.toISOString(), read: !!n.readAt, from: name, text: n.text,
-      channelId: n.channelId, messageId: n.messageId, taskId: n.taskId,
-    }))
+    return listNotices(db, and(eq(notification.userId, req.userId), eq(notification.teamId, team.id)), 60)
   })
 
   app.post<{ Params: { teamId: string } }>('/api/teams/:teamId/notifications/read', async (req, reply) => {

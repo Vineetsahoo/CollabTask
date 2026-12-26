@@ -1,10 +1,10 @@
 import { duration, TEAM_COLORS, type ChannelSummary, type TeamDetail, type TeamSummary } from '@collabtask/shared'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { BarChart3, Bell, ChevronsUpDown, CircleStop, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { api, ApiError, auth, channelsQuery, noticesQuery, projectsQuery, queries, teamQuery, teamsQuery, timerQuery } from '../api.ts'
+import { api, ApiError, channelsQuery, meQuery, noticesQuery, projectsQuery, queries, teamQuery, teamsQuery, timerQuery, tz } from '../api.ts'
 import { channelName } from '../format.ts'
 import { connected } from '../live.ts'
 import { useParam } from '../state.ts'
@@ -14,6 +14,7 @@ import { NewGroup, NewMessage } from './chat.tsx'
 import { Notices, SearchWindow } from './notices.tsx'
 import { NewProject } from './project.tsx'
 import { Split } from './account.tsx'
+import { signOut, StatusWindow } from './you.tsx'
 
 const LAST_TEAM = 'collabtask:last-team'
 
@@ -99,12 +100,9 @@ export const ChannelIcon = ({ channel, team }: { channel: ChannelSummary; team: 
 function TeamMenu({ team }: { team: TeamDetail }) {
   const navigate = useNavigate()
   const teams = useQuery(teamsQuery)
-  const signOut = async () => {
-    await auth.signOut()
-    queries.clear()
-    navigate('/')
-  }
-  return (
+  const me = useQuery(meQuery).data
+  const [setting, setSetting] = useState(false)
+  return (<>
     <Menu
       label={`${team.name}, switch team`} className="press flex min-h-12 w-full min-w-0 items-center gap-3 rounded-2xl p-1.5 pr-3 text-left hover:bg-white"
       button={<><TeamBadge name={team.name} color={team.color} className="size-10 rounded-xl" /><span className="min-w-0 flex-1 truncate text-lg font-extrabold tracking-tight">{team.name}</span><ChevronsUpDown aria-hidden className="size-4 shrink-0" /></>}
@@ -113,8 +111,13 @@ function TeamMenu({ team }: { team: TeamDetail }) {
         <Link key={t.id} to={`/t/${t.id}`} aria-current={t.id === team.id ? 'true' : undefined} className={`${MENU_ITEM} aria-[current]:bg-lime-soft`}><TeamBadge name={t.name} color={t.color} className="size-8 rounded-lg text-xs" /><span className="min-w-0 break-words">{t.name}</span></Link>
       ))}
       <Link to="/new-team" className={MENU_ITEM}><Plus aria-hidden className="size-5" />Create or join a team</Link>
-      <button type="button" onClick={signOut} className={MENU_ITEM}><LogOut aria-hidden className="size-5" />Sign out</button>
+      <hr className="my-1.5 border-line" />
+      <button type="button" onClick={() => setSetting(true)} className={MENU_ITEM}><SmilePlus aria-hidden className="size-5 shrink-0" /><span className="min-w-0 truncate">{me?.status?.text ?? 'Set your status'}</span></button>
+      <Link to="/account" className={MENU_ITEM}><CircleUserRound aria-hidden className="size-5" />Your account and alerts</Link>
+      <button type="button" onClick={() => void signOut().then(() => navigate('/'))} className={MENU_ITEM}><LogOut aria-hidden className="size-5" />Sign out</button>
     </Menu>
+    {setting && <StatusWindow onClose={() => setSetting(false)} />}
+  </>
   )
 }
 
@@ -175,6 +178,9 @@ function Inside({ team }: { team: TeamDetail }) {
   const [open, setOpen] = useState<'search' | 'notices' | 'group' | 'message' | 'project' | null>(null)
   const [task, setTask] = useParam('task')
   const close = () => setOpen(null)
+  // Reminders and quiet hours follow the clock of the place you're in.
+  const zone = useQuery(meQuery).data?.timeZone
+  useEffect(() => { if (zone && zone !== tz) void api('PATCH', '/me', { timeZone: tz }).then(() => queries.invalidateQueries({ queryKey: ['me'] }), () => {}) }, [zone])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -184,8 +190,19 @@ function Inside({ team }: { team: TeamDetail }) {
     return () => removeEventListener('keydown', onKey)
   }, [])
 
+  const daily = (
+    <>
+      <Row to={`${base}/calendar`} icon={CalendarDays}>Calendar</Row>
+      <Row to={`${base}/pages`} icon={NotebookText}>Pages</Row>
+      <Row to={`${base}/saved`} icon={Bookmark}>Saved</Row>
+    </>
+  )
   const more = (
     <>
+      <Row to={`${base}/away`} icon={Sparkles}>What changed</Row>
+      <Row to={`${base}/check-ins`} icon={MessageCircleQuestion}>Check-ins</Row>
+      {maker && <Row to={`${base}/goals`} icon={Flag}>Goals</Row>}
+      {maker && <Row to={`${base}/workload`} icon={Gauge}>Workload</Row>}
       <Row to={`${base}/activity`} icon={History}>Activity</Row>
       <Row to={`${base}/time`} icon={Timer}>Time</Row>
       <Row to={`${base}/reports`} icon={BarChart3}>Reports</Row>
@@ -198,6 +215,11 @@ function Inside({ team }: { team: TeamDetail }) {
       {team.canInvite && <Row to={`${base}/invites`} icon={QrCode}>Invites</Row>}
       <Row to={`${base}/settings`} icon={Settings}>Settings</Row>
     </>
+  )
+  const starred = channels.filter((c) => c.starred), plain = channels.filter((c) => !c.starred)
+  const sections = [...new Set(plain.map((c) => c.section).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const chatRow = (c: ChannelSummary) => (
+    <NavLink key={c.id} to={`${base}/chat/${c.id}`} className={ROW}><ChannelIcon channel={c} team={team} /><span className={`min-w-0 truncate ${c.unread && c.alerts !== 'none' ? 'font-extrabold' : ''}`}>{channelName(c)}</span>{c.alerts === 'none' && <BellOff aria-label="Alerts off" className={`size-4 shrink-0 opacity-70 ${c.unread ? '' : 'ml-auto'}`} />}<Count n={c.unread} label="Unread:" /></NavLink>
   )
   const icon = 'press relative grid size-10 shrink-0 place-items-center rounded-full hover:bg-white'
   const tools = (
@@ -219,25 +241,23 @@ function Inside({ team }: { team: TeamDetail }) {
         <nav aria-label="Main" className="mt-3">
           <Row to={base} end icon={House}>Home</Row>
           <Row to={`${base}/my-tasks`} icon={ListChecks}>My tasks</Row>
-          {more}
+          {daily}
           <Section title="Projects" add="New project" onAdd={maker ? () => setOpen('project') : undefined}>
             {projects.map((p) => (
               <NavLink key={p.id} to={`${base}/p/${p.id}/board`} className={ROW}><img src={BALLOONS[p.look]} alt="" className="h-6 w-auto shrink-0 drop-shadow-[0_0_1px_#4b587c]" /><span className="min-w-0 truncate">{p.name}</span></NavLink>
             ))}
             {!projects.length && <p className="px-3 py-1 text-soft">{maker ? 'None yet.' : 'None shared with you yet.'}</p>}
           </Section>
+          {starred.length > 0 && <Section title="Starred">{starred.map(chatRow)}</Section>}
+          {sections.map((name) => <Section key={name} title={name}>{plain.filter((c) => c.section === name).map(chatRow)}</Section>)}
           <Section title="Groups" add="New group" onAdd={maker ? () => setOpen('group') : undefined}>
-            {channels.filter((c) => c.kind !== 'dm').map((c) => (
-              <NavLink key={c.id} to={`${base}/chat/${c.id}`} className={ROW}><ChannelIcon channel={c} team={team} /><span className={`min-w-0 truncate ${c.unread ? 'font-extrabold' : ''}`}>{c.name}</span><Count n={c.unread} label="Unread:" /></NavLink>
-            ))}
+            {plain.filter((c) => c.kind !== 'dm' && !c.section).map(chatRow)}
             {maker && <NavLink to={`${base}/chat`} end className={`${ROW} text-soft`}>Browse all groups</NavLink>}
           </Section>
           <Section title="Direct messages" add="New message" onAdd={() => setOpen('message')}>
-            {channels.filter((c) => c.kind === 'dm').map((c) => (
-              <NavLink key={c.id} to={`${base}/chat/${c.id}`} className={ROW}><ChannelIcon channel={c} team={team} /><span className={`min-w-0 truncate ${c.unread ? 'font-extrabold' : ''}`}>{channelName(c)}</span><Count n={c.unread} label="Unread:" /></NavLink>
-            ))}
+            {plain.filter((c) => c.kind === 'dm' && !c.section).map(chatRow)}
           </Section>
-          <div className="mt-5">{about}</div>
+          <Section title="Team">{more}{about}</Section>
         </nav>
         <div className="mt-auto pt-4"><RunningTimer /></div>
       </aside>
@@ -254,7 +274,7 @@ function Inside({ team }: { team: TeamDetail }) {
         <NavLink to={`${base}/chat`} className={tab}><MessageCircle aria-hidden className="size-6" />Chat{unread > 0 && <span className="absolute top-1.5 left-[calc(50%+6px)] grid min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-extrabold text-ink"><span className="sr-only">Unread: </span>{unread > 99 ? '99+' : unread}</span>}</NavLink>
         <NavLink to={`${base}/projects`} className={tab}><SquareKanban aria-hidden className="size-6" />Projects</NavLink>
         <NavLink to={`${base}/my-tasks`} className={tab}><ListChecks aria-hidden className="size-6" />My tasks</NavLink>
-        <Menu label="More" className={tab} button={<><MenuIcon aria-hidden className="size-6" />More</>}><div className="mb-1"><RunningTimer /></div>{more}{about}</Menu>
+        <Menu label="More" className={tab} button={<><MenuIcon aria-hidden className="size-6" />More</>}><div className="mb-1"><RunningTimer /></div>{daily}{more}{about}</Menu>
       </nav>
 
       {open === 'search' && <SearchWindow team={team} onClose={close} />}

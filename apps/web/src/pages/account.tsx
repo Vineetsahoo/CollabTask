@@ -1,11 +1,10 @@
-import { safeNextPath } from '@collabtask/shared'
-import { useQuery } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
-import { toast } from 'sonner'
-import { auth, configQuery, queries } from '../api.ts'
+import { PASSWORD_MAX, passwordChecks, safeNextPath, TERMS_VERSION } from '@collabtask/shared'
+import { Check } from 'lucide-react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router'
+import { auth, queries } from '../api.ts'
 import plane from '../assets/plane.webp'
-import { Button, ErrorNote, Field, Loading, Logo } from '../ui.tsx'
+import { Button, ErrorNote, Field, INPUT, Loading, Logo } from '../ui.tsx'
 
 export function Split({ title, aside, children }: { title: string; aside: ReactNode; children: ReactNode }) {
   return (
@@ -32,13 +31,32 @@ const aside = (
   </div>
 )
 
-const ERRORS: Record<string, string> = {
-  account_not_linked: 'This email already has a password. Sign in with your password instead.',
-  access_denied: 'Google sign-in was cancelled.',
+/** A new password, with each rule ticked off as you type. The server checks the same rules again. */
+export function NewPassword({ label = 'Password', name = 'password', about }: { label?: string; name?: string; about: { name?: string; email?: string } }) {
+  const id = useId()
+  const [value, setValue] = useState('')
+  const [shown, setShown] = useState(false)
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block font-bold">{label}</label>
+      <div className="relative">
+        <input id={id} name={name} type={shown ? 'text' : 'password'} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="new-password" maxLength={PASSWORD_MAX * 2} required aria-describedby={`${id}-rules`} className={`${INPUT} pr-20`} />
+        <button type="button" aria-pressed={shown} aria-label="Show password" onClick={() => setShown(!shown)} className="press absolute inset-y-1 right-1 rounded-xl px-3 font-bold hover:bg-mist">{shown ? 'Hide' : 'Show'}</button>
+      </div>
+      <ul id={`${id}-rules`} className="mt-2.5 space-y-1.5">
+        {passwordChecks(value, about).map((c) => (
+          <li key={c.rule} className={`flex items-center gap-2.5 text-[0.95rem] ${c.ok ? 'font-semibold' : 'text-soft'}`}>
+            <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-md transition-colors ${c.ok ? 'bg-lime' : 'border-2 border-line'}`}>{c.ok && <Check className="size-3.5" strokeWidth={3.6} />}</span>{c.rule}<span className="sr-only">{c.ok ? ' (done)' : ' (not yet)'}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-sm text-soft">Spaces are welcome. Four unrelated words are easy to remember and hard to guess.</p>
+    </div>
+  )
 }
 
 /** Runs a form action, showing one plain error and blocking double submits. */
-function useSubmit(action: (values: Record<string, string>) => Promise<{ error: { message?: string; status: number } | null }>) {
+export function useSubmit(action: (values: Record<string, string>) => Promise<{ error: { message?: string; status: number } | null }>) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -57,36 +75,12 @@ function useSubmit(action: (values: Record<string, string>) => Promise<{ error: 
 
 function useNext() {
   const [params] = useSearchParams()
-  return { next: safeNextPath(params.get('next')), failure: params.get('error'), query: params.get('next') ? `?next=${encodeURIComponent(params.get('next')!)}` : '' }
-}
-
-function Google({ next, page }: { next: string; page: string }) {
-  const { data: config } = useQuery(configQuery)
-  if (!config?.google) return null
-  const start = async () => {
-    const { error } = await auth.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: `${page}?next=${encodeURIComponent(next)}` })
-    if (error) toast("Couldn't open Google. Try again.")
-  }
-  return (
-    <>
-      <Button look="quiet" className="w-full" onClick={start}>
-        <svg aria-hidden viewBox="0 0 48 48" className="size-5">
-          <path fill="#EA4335" d="M24 9.5c3.5 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z" />
-          <path fill="#4285F4" d="M47 24.500c0-1.600-.2-3.100-.4-4.500H24v9h12.900c-.6 3-2.200 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.500z" />
-          <path fill="#FBBC05" d="M10.500 28.600a14.500 14.500 0 0 1 0-9.200l-8-6.200a24 24 0 0 0 0 21.600l8-6.200z" />
-          <path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z" />
-        </svg>
-        Continue with Google
-      </Button>
-      <p className="flex items-center gap-3 text-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
-    </>
-  )
+  return { next: safeNextPath(params.get('next')), query: params.get('next') ? `?next=${encodeURIComponent(params.get('next')!)}` : '' }
 }
 
 export function SignIn() {
-  const { next, failure, query } = useNext()
+  const { next, query } = useNext()
   const session = auth.useSession()
-  const { data: config } = useQuery(configQuery)
   const form = useSubmit(async ({ email, password }) => {
     const result = await auth.signIn.email({ email: email!, password: password! })
     queries.removeQueries({ predicate: (q) => q.queryKey[0] !== 'config' })
@@ -96,12 +90,10 @@ export function SignIn() {
   if (session.isPending) return <Loading />
   return (
     <Split title="Sign in" aside={aside}>
-      <Google next={next} page="/sign-in" />
       <form onSubmit={form.onSubmit} className="space-y-5">
         <Field label="Email" name="email" type="email" autoComplete="email" required />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-        {config?.email && <Link to="/forgot" className="inline-block font-bold underline underline-offset-4">Forgot your password?</Link>}
-        <ErrorNote>{form.error || (failure && (ERRORS[failure] ?? "Google sign-in didn't finish. Try again."))}</ErrorNote>
+        <Field label="Password" name="password" type="password" autoComplete="current-password" required hint="A forgotten password can't be reset yet, so keep it somewhere safe." />
+        <ErrorNote>{form.error}</ErrorNote>
         <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Signing in…' : 'Sign in'}</Button>
       </form>
       <p className="text-soft">New here? <Link to={`/sign-up${query}`} className="font-bold text-ink underline underline-offset-4">Create your account</Link></p>
@@ -109,11 +101,17 @@ export function SignIn() {
   )
 }
 
+const LINK = 'font-bold text-ink underline underline-offset-4'
+
 export function SignUp() {
-  const { next, failure, query } = useNext()
+  const { next, query } = useNext()
   const session = auth.useSession()
-  const form = useSubmit(async ({ name, email, password }) => {
-    const result = await auth.signUp.email({ name: name!, email: email!, password: password! })
+  const [about, setAbout] = useState({ name: '', email: '' })
+  const form = useSubmit(async ({ name, email, password, organization }) => {
+    const wrong = passwordChecks(password!, about).find((c) => !c.ok)
+    if (wrong) return { error: { status: 400, message: wrong.problem } }
+    const input = { name: name!, email: email!, password: password!, organization: organization!, termsVersion: TERMS_VERSION }
+    const result = await auth.signUp.email(input)
     queries.removeQueries({ predicate: (q) => q.queryKey[0] !== 'config' })
     return result
   })
@@ -121,68 +119,19 @@ export function SignUp() {
   if (session.isPending) return <Loading />
   return (
     <Split title="Create your account" aside={aside}>
-      <Google next={next} page="/sign-up" />
       <form onSubmit={form.onSubmit} className="space-y-5">
-        <Field label="Your name" name="name" autoComplete="name" maxLength={80} required hint="Your team will see this." />
-        <Field label="Email" name="email" type="email" autoComplete="email" required />
-        <Field label="Password" name="password" type="password" autoComplete="new-password" minLength={10} maxLength={128} required hint="At least 10 characters." />
-        <ErrorNote>{form.error || (failure && (ERRORS[failure] ?? "Google sign-in didn't finish. Try again."))}</ErrorNote>
+        <Field label="Your name" name="name" autoComplete="name" maxLength={80} required hint="Your team will see this." value={about.name} onChange={(e) => setAbout({ ...about, name: e.target.value })} />
+        <Field label="Email" name="email" type="email" autoComplete="email" required value={about.email} onChange={(e) => setAbout({ ...about, email: e.target.value })} />
+        <Field label="Organisation (optional)" name="organization" autoComplete="organization" maxLength={80} hint="Your company, school or club. Your team will see this too." />
+        <NewPassword about={about} />
+        <label className="flex min-h-11 cursor-pointer items-start gap-3">
+          <input type="checkbox" required className="mt-0.5 size-5 shrink-0" />
+          <span>I agree to the <Link to="/terms" target="_blank" className={LINK}>terms</Link> and have read the <Link to="/privacy" target="_blank" className={LINK}>privacy policy</Link>.</span>
+        </label>
+        <ErrorNote>{form.error}</ErrorNote>
         <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Creating your account…' : 'Create account'}</Button>
       </form>
-      <p className="text-soft">Already have an account? <Link to={`/sign-in${query}`} className="font-bold text-ink underline underline-offset-4">Sign in</Link></p>
-    </Split>
-  )
-}
-
-export function ForgotPassword() {
-  const [sentTo, setSentTo] = useState('')
-  const form = useSubmit(async ({ email }) => {
-    const result = await auth.requestPasswordReset({ email: email!, redirectTo: '/reset' })
-    if (!result.error) setSentTo(email!)
-    return result
-  })
-  return (
-    <Split title="Reset your password" aside={aside}>
-      {sentTo ? (
-        <p role="status" className="text-lg">If {sentTo} has an account, a reset link is on its way. It works for one hour.</p>
-      ) : (
-        <form onSubmit={form.onSubmit} className="space-y-5">
-          <Field label="Email" name="email" type="email" autoComplete="email" required />
-          <ErrorNote>{form.error}</ErrorNote>
-          <Button type="submit" disabled={form.busy} className="w-full">Email me a reset link</Button>
-        </form>
-      )}
-      <Link to="/sign-in" className="inline-block font-bold underline underline-offset-4">Back to sign in</Link>
-    </Split>
-  )
-}
-
-export function ResetPassword() {
-  const [params] = useSearchParams()
-  const navigate = useNavigate()
-  const token = params.get('token')
-  const form = useSubmit(async ({ password }) => {
-    const result = await auth.resetPassword({ newPassword: password!, token: token! })
-    if (!result.error) {
-      toast('Password changed. Sign in with your new one.')
-      navigate('/sign-in', { replace: true })
-    }
-    return result
-  })
-  return (
-    <Split title="Choose a new password" aside={aside}>
-      {token ? (
-        <form onSubmit={form.onSubmit} className="space-y-5">
-          <Field label="New password" name="password" type="password" autoComplete="new-password" minLength={10} maxLength={128} required hint="At least 10 characters. You'll be signed out everywhere else." />
-          <ErrorNote>{form.error}</ErrorNote>
-          <Button type="submit" disabled={form.busy} className="w-full">Change password</Button>
-        </form>
-      ) : (
-        <>
-          <ErrorNote>This reset link has expired or was already used.</ErrorNote>
-          <Link to="/forgot" className="inline-block font-bold underline underline-offset-4">Get a new link</Link>
-        </>
-      )}
+      <p className="text-soft">Already have an account? <Link to={`/sign-in${query}`} className={LINK}>Sign in</Link></p>
     </Split>
   )
 }

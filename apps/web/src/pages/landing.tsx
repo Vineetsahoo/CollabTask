@@ -9,7 +9,7 @@ import plane from '../assets/plane.webp'
 import qr from '../assets/qr.svg'
 import tick from '../assets/tick.webp'
 import { fly } from '../motion.ts'
-import { Avatar, Balloon, Logo, Tick } from '../ui.tsx'
+import { Avatar, Balloon, LegalLinks, Logo, Tick } from '../ui.tsx'
 import './landing.css'
 
 // The names here only show visitors how it works. Nothing on this page is stored.
@@ -146,6 +146,14 @@ function Board() {
 }
 
 const ALL = [
+  ['Promises', 'Say “I’ll send it by Friday” and it can become a task with your name on it.'],
+  ['Decisions', 'What the group agreed, kept with the project, not lost in the chat.'],
+  ['While you were away', 'One page with what changed and what needs you.'],
+  ['Request forms', 'Anyone can ask for something by scanning a code. No account needed.'],
+  ['Calendar and timeline', 'See what’s due, what’s late and what has to wait.'],
+  ['Pages', 'Plans and notes that the whole group can write in.'],
+  ['Polls and events', 'Ask once, and see who’s coming.'],
+  ['Check-ins', 'The same question on the days you pick. No meeting.'],
   ['Dashboard', 'What needs you today, and how high each project has got.'],
   ['Task list', 'Every task in one list. Sort it by person, date or priority.'],
   ['Time', 'Start a timer on a task, stop it when you’re done.'],
@@ -217,7 +225,7 @@ export function Landing() {
         <h2>What’s still<br />on the ground?</h2>
         <Link className="btn l" to={start}>{signedIn ? 'Open your team' : 'Start a team'}</Link>
         <Balloon look="white" />
-        <footer><Logo /><span>Chat and tasks for teams</span></footer>
+        <footer><Logo /><LegalLinks /></footer>
       </section>
     </main>
   )

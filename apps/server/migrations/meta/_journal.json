@@ -15,6 +15,13 @@
       "when": 1798285754778,
       "tag": "0001_chat_and_work",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798292939166,
+      "tag": "0002_later_features",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  bulkInput, commentInput, createTaskInput, editMessageInput, linkInput, moveTaskInput, ruleInput, updateTaskInput,
+  bulkInput, commentInput, createTaskInput, editMessageInput, linkInput, moveTaskInput, nextRepeat, ruleInput, shiftDay, updateTaskInput,
   type Rule, type TaskDetail, type TaskRef, type TaskSummary, type UpdateTaskInput,
 } from '@collabtask/shared'
 import { alias } from 'drizzle-orm/pg-core'
@@ -14,7 +14,8 @@ import { fileInfo } from './files.ts'
 import { notify, record, visibleProject, type Entry } from './history.ts'
 import type { Live, Tell } from './live.ts'
 import { lockProject, setOrder } from './projects.ts'
-import { boardColumn, channel, comment, file, message, project, projectGuest, rule, sprint, task, taskLink, teamMember, timeEntry, user } from './schema.ts'
+import { localTime } from './time.ts'
+import { boardColumn, channel, comment, file, message, project, projectField, projectGuest, rule, sprint, task, taskLink, teamMember, timeEntry, user } from './schema.ts'
 
 type TeamParams = { Params: { teamId: string } }
 type ProjectParams = { Params: { projectId: string } }
@@ -23,7 +24,7 @@ type Project = typeof project.$inferSelect
 type Task = typeof task.$inferSelect
 type Column = typeof boardColumn.$inferSelect
 
-const keyOf = (p: { key: string }, t: { number: number }) => `${p.key}-${t.number}`
+export const keyOf = (p: { key: string }, t: { number: number }) => `${p.key}-${t.number}`
 const base = (p: Project, t: Task, actorId: string | null) =>
   ({ teamId: p.teamId, projectId: p.id, taskId: t.id, actorId, taskKey: keyOf(p, t), title: t.title }) satisfies Omit<Entry, 'kind'>
 
@@ -31,7 +32,17 @@ const nameOf = async (tx: Db, userId: string | null) =>
   userId ? (await tx.select({ name: user.name }).from(user).where(eq(user.id, userId)))[0]?.name ?? null : null
 
 /** Every id a task points at must belong to the same project, and the person must be able to see it. */
-async function checkFields(tx: Db, p: Project, input: UpdateTaskInput, self?: string) {
+export async function checkFields(tx: Db, p: Project, input: UpdateTaskInput, self?: string) {
+  if (input.fields && Object.keys(input.fields).length) {
+    const known = await tx.select().from(projectField).where(eq(projectField.projectId, p.id))
+    for (const [id, value] of Object.entries(input.fields)) {
+      const f = known.find((k) => k.id === id)
+      if (!f) throw new HttpError(400, 'That field was removed from this project.')
+      if (value === null || value === '') continue
+      const fits = { text: typeof value === 'string', number: typeof value === 'number', date: z.iso.date().safeParse(value).success, choice: f.options.includes(String(value)) }
+      if (!fits[f.kind]) throw new HttpError(400, `${f.name} needs ${{ text: 'some text', number: 'a number', date: 'a date', choice: 'one of its choices' }[f.kind]}.`)
+    }
+  }
   if (input.assigneeId) {
     const [ok] = await tx.select({ role: teamMember.role, guest: projectGuest.userId }).from(teamMember)
       .leftJoin(projectGuest, and(eq(projectGuest.projectId, p.id), eq(projectGuest.userId, teamMember.userId)))
@@ -70,16 +81,61 @@ async function placeTask(tx: Db, tell: Tell, p: Project, t: Task, columnId: stri
     const done = to.kind === 'done'
     await tx.update(task).set({ columnId: to.id, completedAt: done ? t.completedAt ?? new Date() : null }).where(eq(task.id, t.id))
     await record(tx, { ...base(p, t, actorId), kind: 'moved', from: from.name, to: to.name })
+    if (done && from.kind !== 'done' && t.repeat) await makeNext(tx, tell, p, t, actorId)
   }
   await setOrder(tx, task, order)
   tell.projects.add(p.id)
   return from.id === to.id ? undefined : { from, to }
 }
 
+type NewTask = Partial<typeof task.$inferInsert> & { title: string }
+/** The one place a task is made, whoever or whatever asks for it. Check the fields first. */
+export async function createTask(tx: Db, tell: Tell, p: Project, input: NewTask, actorId: string | null) {
+  const { columnId, ...fields } = input
+  const [first] = await tx.select().from(boardColumn).where(and(eq(boardColumn.projectId, p.id), columnId ? eq(boardColumn.id, columnId) : ne(boardColumn.kind, 'done'))).orderBy(asc(boardColumn.position)).limit(1)
+  const [{ last } = { last: 0 }] = await tx.select({ last: max(task.position) }).from(task).where(eq(task.columnId, first!.id))
+  const [counted] = await tx.update(project).set({ lastNumber: sql`${project.lastNumber} + 1` }).where(eq(project.id, p.id)).returning({ number: project.lastNumber })
+  const [t] = await tx.insert(task).values({
+    ...fields, projectId: p.id, number: counted!.number, columnId: first!.id, position: (last ?? 0) + 1,
+    repeatDay: fields.repeatDay ?? (fields.repeat && fields.dueOn ? Number(fields.dueOn.slice(8)) : null),
+    completedAt: first!.kind === 'done' ? new Date() : null,
+  }).returning()
+  await record(tx, { ...base(p, t!, actorId), kind: 'created' })
+  await notify(tx, tell, [t!.assigneeId], { teamId: p.teamId, kind: 'assigned', actorId, taskId: t!.id, text: t!.title })
+  await runRules(tx, tell, p, t!.id, { created: true })
+  tell.projects.add(p.id)
+  return { id: t!.id, key: keyOf(p, t!) }
+}
+
+/** Finishing a repeating task makes the next one. Only that one repeats, so reopening this can't make a second copy. */
+async function makeNext(tx: Db, tell: Tell, p: Project, t: Task, actorId: string | null) {
+  const [who] = actorId ? await tx.select({ timeZone: user.timeZone }).from(user).where(eq(user.id, actorId)) : []
+  const today = localTime(who?.timeZone ?? 'UTC').day
+  const from = t.dueOn ?? today
+  const dueOn = nextRepeat(from, t.repeat!, t.repeatDay ?? Number(from.slice(8)), today)
+  await tx.update(task).set({ repeat: null }).where(eq(task.id, t.id))
+  const { title, description, type, priority, assigneeId, labels, estimate, parentId, fields, repeat, reporterId } = t
+  await createTask(tx, tell, p, {
+    title, description, type, priority, assigneeId, labels, estimate, parentId, fields, repeat, reporterId, dueOn,
+    repeatDay: t.repeatDay ?? Number(from.slice(8)),
+    startsOn: t.startsOn && t.dueOn ? shiftDay(t.startsOn, (Date.parse(dueOn) - Date.parse(t.dueOn)) / 86_400_000) : null,
+  }, actorId)
+}
+
 /** Saves changed fields with one history entry each. Unchanged fields are left alone. */
 async function changeTask(tx: Db, tell: Tell, p: Project, t: Task, input: UpdateTaskInput, actorId: string | null) {
   await checkFields(tx, p, input, t.id)
-  const { columnId, ...fields } = input
+  const { columnId, fields: values, ...rest } = input
+  const merged = values && Object.fromEntries(Object.entries({ ...t.fields, ...values }).filter((e): e is [string, string | number] => e[1] !== null && e[1] !== ''))
+  const fields: Partial<Pick<Task, keyof typeof rest | 'fields' | 'repeatDay'>> = { ...rest, ...(merged && { fields: merged }) }
+  const due = fields.dueOn === undefined ? t.dueOn : fields.dueOn, starts = fields.startsOn === undefined ? t.startsOn : fields.startsOn
+  if (due && starts && starts > due) {
+    if (fields.startsOn) throw new HttpError(400, 'It would start after the day it is due.')
+    // Bringing the end forward past the start takes the start along.
+    fields.startsOn = due
+  }
+  // The day of the month it repeats on is the one a person chose, not where a short month pushed it.
+  if (fields.dueOn || fields.repeat) fields.repeatDay = due ? Number(due.slice(8)) : null
   const entries: Entry[] = []
   const log = (kind: Entry['kind'], from: string | null, to: string | null) => entries.push({ ...base(p, t, actorId), title: input.title ?? t.title, kind, from, to })
   const changed = <K extends keyof typeof fields>(k: K) => fields[k] !== undefined && JSON.stringify(fields[k]) !== JSON.stringify(t[k])
@@ -90,6 +146,14 @@ async function changeTask(tx: Db, tell: Tell, p: Project, t: Task, input: Update
   if (changed('priority')) log('priority', t.priority, fields.priority!)
   if (changed('labels')) log('labels', t.labels.join(', ') || null, fields.labels!.join(', ') || null)
   if (changed('dueOn')) log('due', t.dueOn, fields.dueOn!)
+  if (changed('startsOn')) log('start', t.startsOn, fields.startsOn!)
+  if (changed('repeat')) log('repeat', t.repeat, fields.repeat!)
+  if (changed('hill')) log('hill', t.hill?.toString() ?? null, fields.hill?.toString() ?? null)
+  if (changed('fields')) {
+    const names = await tx.select({ id: projectField.id, name: projectField.name }).from(projectField).where(eq(projectField.projectId, p.id))
+    const pick = (id: string, from: Record<string, string | number>) => (from[id] === undefined ? null : String(from[id]))
+    for (const f of names) if (pick(f.id, t.fields) !== pick(f.id, fields.fields!)) log('field', f.name, pick(f.id, fields.fields!))
+  }
   if (changed('estimate')) log('estimate', t.estimate?.toString() ?? null, fields.estimate?.toString() ?? null)
   if (changed('assigneeId')) {
     log('assignee', await nameOf(tx, t.assigneeId), await nameOf(tx, fields.assigneeId!))
@@ -109,7 +173,7 @@ async function changeTask(tx: Db, tell: Tell, p: Project, t: Task, input: Update
     await record(tx, entries)
     tell.projects.add(p.id)
   }
-  return columnId && columnId !== t.columnId ? placeTask(tx, tell, p, { ...t, title: input.title ?? t.title }, columnId, null, actorId) : undefined
+  return columnId && columnId !== t.columnId ? placeTask(tx, tell, p, { ...t, ...fields }, columnId, null, actorId) : undefined
 }
 
 /**
@@ -156,7 +220,7 @@ export async function listTasks(db: Db, where: SQL | undefined, order: SQL[] = [
     t: task, key: project.key, projectName: project.name, column: boardColumn.name, kind: boardColumn.kind, assigneeName: assignee.name,
     comments: sql<number>`(select count(*)::int from ${comment} where ${comment.taskId} = ${task.id})`,
     subtasks: children(sql``), subtasksDone: children(sql`and ${childColumn.kind} = 'done'`),
-    blocked: sql<boolean>`exists (select 1 from ${taskLink} join ${task} ${blocker} on ${blocker.id} = ${taskLink.fromId} join ${boardColumn} ${blockerColumn} on ${blockerColumn.id} = ${blocker.columnId} where ${taskLink.toId} = ${task.id} and ${taskLink.kind} = 'blocks' and ${blockerColumn.kind} <> 'done')`,
+    waitsFor: sql<string[]>`array(select ${blocker.id} from ${taskLink} join ${task} ${blocker} on ${blocker.id} = ${taskLink.fromId} join ${boardColumn} ${blockerColumn} on ${blockerColumn.id} = ${blocker.columnId} where ${taskLink.toId} = ${task.id} and ${taskLink.kind} = 'blocks' and ${blockerColumn.kind} <> 'done')`,
   }).from(task)
     .innerJoin(project, eq(project.id, task.projectId)).innerJoin(boardColumn, eq(boardColumn.id, task.columnId)).leftJoin(assignee, eq(assignee.id, task.assigneeId))
     // shortcut: a project's first 2,000 tasks, add paging when one gets that big.
@@ -164,7 +228,8 @@ export async function listTasks(db: Db, where: SQL | undefined, order: SQL[] = [
   return rows.map(({ t, key, assigneeName, ...r }) => ({
     ...r, id: t.id, key: `${key}-${t.number}`, projectId: t.projectId, title: t.title, type: t.type, priority: t.priority, columnId: t.columnId,
     sprintId: t.sprintId, parentId: t.parentId, assignee: t.assigneeId && assigneeName ? { userId: t.assigneeId, name: assigneeName } : null,
-    labels: t.labels, dueOn: t.dueOn, estimate: t.estimate, createdAt: t.createdAt.toISOString(), completedAt: t.completedAt?.toISOString() ?? null,
+    blocked: r.waitsFor.length > 0,
+    labels: t.labels, dueOn: t.dueOn, estimate: t.estimate, startsOn: t.startsOn, repeat: t.repeat, hill: t.hill, promised: t.promised, fields: t.fields, createdAt: t.createdAt.toISOString(), completedAt: t.completedAt?.toISOString() ?? null,
   }))
 }
 
@@ -182,29 +247,22 @@ export function taskRoutes(app: FastifyInstance, db: Database, live: Live) {
 
   app.post<ProjectParams>('/api/projects/:projectId/tasks', async (req, reply) => {
     const { project: seen } = await requireProject(db, req.params.projectId, req.userId, 'edit')
-    const { sourceMessageId, columnId, ...input } = createTaskInput.parse(req.body)
+    const { sourceMessageId, promised, ...input } = createTaskInput.parse(req.body)
+    if (input.startsOn && input.dueOn && input.startsOn > input.dueOn) throw new HttpError(400, 'It would start after the day it is due.')
+    let promise = false
     if (sourceMessageId) {
-      const [m] = await db.select({ channelId: message.channelId, deletedAt: message.deletedAt }).from(message).where(eq(message.id, sourceMessageId))
+      const [m] = await db.select({ channelId: message.channelId, deletedAt: message.deletedAt, authorId: message.authorId }).from(message).where(eq(message.id, sourceMessageId))
       if (!m || m.deletedAt) throw new HttpError(404, 'That message was deleted.')
       const { channel: c } = await requireChannel(db, m.channelId, req.userId)
       if (c.teamId !== seen.teamId) throw new HttpError(400, 'That message belongs to another team.')
+      // Only your own words can be your promise.
+      promise = promised && m.authorId === req.userId && input.assigneeId === req.userId
     }
     const made = await live.save(async (tx, tell) => {
       const p = await lockProject(tx, seen.id)
-      await checkFields(tx, p, { ...input, columnId })
-      const [first] = await tx.select().from(boardColumn).where(and(eq(boardColumn.projectId, p.id), columnId ? eq(boardColumn.id, columnId) : ne(boardColumn.kind, 'done'))).orderBy(asc(boardColumn.position)).limit(1)
-      const [{ last } = { last: 0 }] = await tx.select({ last: max(task.position) }).from(task).where(eq(task.columnId, first!.id))
-      const number = p.lastNumber + 1
-      await tx.update(project).set({ lastNumber: number }).where(eq(project.id, p.id))
-      const [t] = await tx.insert(task).values({
-        ...input, projectId: p.id, number, columnId: first!.id, position: (last ?? 0) + 1, reporterId: req.userId, sourceMessageId,
-        completedAt: first!.kind === 'done' ? new Date() : null,
-      }).returning()
-      await record(tx, { ...base(p, t!, req.userId), kind: 'created' })
-      await notify(tx, tell, [t!.assigneeId], { teamId: p.teamId, kind: 'assigned', actorId: req.userId, taskId: t!.id, text: t!.title })
-      await runRules(tx, tell, p, t!.id, { created: true })
-      tell.projects.add(p.id)
-      return { id: t!.id, key: keyOf(p, t!) }
+      await checkFields(tx, p, input)
+      const fields = Object.fromEntries(Object.entries(input.fields ?? {}).filter((e): e is [string, string | number] => e[1] !== null && e[1] !== ''))
+      return createTask(tx, tell, p, { ...input, fields, sourceMessageId, promised: promise, reporterId: req.userId }, req.userId)
     })
     reply.code(201)
     return made

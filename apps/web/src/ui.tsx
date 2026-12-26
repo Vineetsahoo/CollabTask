@@ -3,8 +3,10 @@ import { X } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { api, queries } from './api.ts'
 import { connected } from './live.ts'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
+import type { Status } from '@collabtask/shared'
+import { clock, localDay, when } from './format.ts'
 import coral from './assets/balloon-coral.webp'
 import lime from './assets/balloon-lime.webp'
 import white from './assets/balloon-white.webp'
@@ -119,9 +121,16 @@ export function Menu({ label, button, className = '', children }: { label: strin
 }
 export const MENU_ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left font-semibold hover:bg-mist'
 
-export const Tabs = ({ label, children }: { label: string; children: ReactNode }) => (
-  <nav aria-label={label} className="scroll-thin flex gap-1 overflow-x-auto rounded-full bg-haze p-1">{children}</nav>
-)
+export function Tabs({ label, children }: { label: string; children: ReactNode }) {
+  const nav = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  // On a phone the open tab can be off to the side.
+  useLayoutEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>('[aria-current]')
+    if (on) nav.current!.scrollLeft = on.offsetLeft - nav.current!.offsetLeft - (nav.current!.clientWidth - on.offsetWidth) / 2
+  }, [pathname])
+  return <nav ref={nav} aria-label={label} className="scroll-thin flex gap-1 overflow-x-auto rounded-full bg-haze p-1">{children}</nav>
+}
 export const TAB = 'press flex min-h-10 shrink-0 items-center rounded-full px-4 font-bold text-ink-soft hover:bg-white/60 aria-[current]:bg-white aria-[current]:text-ink'
 
 export const Count = ({ n, label }: { n: number; label: string }) =>
@@ -214,3 +223,13 @@ export function ConfirmButton({ title, detail, action, onConfirm, children, ...p
     </>
   )
 }
+
+export const LegalLinks = () => (
+  <nav aria-label="Policies" className="flex flex-wrap gap-x-5 gap-y-1">
+    {[['/privacy', 'Privacy'], ['/cookies', 'Cookies'], ['/terms', 'Terms']].map(([to, name]) => <Link key={to} to={to!} className="py-2 underline-offset-4 hover:underline">{name}</Link>)}
+  </nav>
+)
+
+export const StatusText = ({ status: s }: { status: Status }) => (
+  <>{s.text}{s.until && ` until ${localDay(new Date(s.until)) === localDay() ? clock(s.until) : when(s.until).replace(/^To/, 'to')}`}{s.quiet && '. Alerts are off'}</>
+)

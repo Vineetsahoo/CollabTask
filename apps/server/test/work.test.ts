@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { Activity, ProjectDetail, Report, TaskDetail, TaskSummary } from '@collabtask/shared'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { remindAboutDueTasks } from '../src/history.ts'
+import { remindAboutDueTasks } from '../src/clock.ts'
 import { createLive } from '../src/live.ts'
 import { PUBLIC_URL, startTestServer, type TestServer } from './helpers.ts'
 

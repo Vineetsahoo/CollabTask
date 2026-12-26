@@ -1,8 +1,8 @@
 import {
-  duration, PRIORITIES, TASK_TYPES, type Activity, type CreateTaskInput, type Priority, type ProjectDetail, type ProjectSummary, type TaskDetail, type TaskSummary, type TaskType, type TeamDetail, type UpdateTaskInput,
+  duration, PRIORITIES, REPEATS, TASK_TYPES, type ProjectField, type Repeat, type Activity, type CreateTaskInput, type Priority, type ProjectDetail, type ProjectSummary, type TaskDetail, type TaskSummary, type TaskType, type TeamDetail, type UpdateTaskInput,
 } from '@collabtask/shared'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Ban, Bookmark, Bug, ChevronsUp, ChevronUp, Equal, ChevronDown, Layers, MessageCircle, Paperclip, Play, SquareCheckBig, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Ban, Bookmark, HandHelping, Repeat2, Bug, ChevronsUp, ChevronUp, Equal, ChevronDown, Layers, MessageCircle, Paperclip, Play, SquareCheckBig, Trash2, X, type LucideIcon } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -16,6 +16,7 @@ export const TYPE_NAMES: Record<TaskType, string> = { task: 'Task', bug: 'Bug', 
 export const PRIORITY_NAMES: Record<Priority, string> = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent' }
 const TYPE_ICONS: Record<TaskType, LucideIcon> = { task: SquareCheckBig, bug: Bug, story: Bookmark, epic: Layers }
 const PRIORITY_ICONS: Record<Priority, LucideIcon> = { low: ChevronDown, medium: Equal, high: ChevronUp, urgent: ChevronsUp }
+export const REPEAT_NAMES: Record<Repeat, string> = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' }
 export const TypeIcon = ({ type }: { type: TaskType }) => { const Icon = TYPE_ICONS[type]; return <Icon aria-label={TYPE_NAMES[type]} className="size-4 shrink-0" /> }
 export const PriorityMark = ({ priority, named }: { priority: Priority; named?: boolean }) => {
   const Icon = PRIORITY_ICONS[priority]
@@ -32,6 +33,8 @@ export const TaskFacts = ({ task: t }: { task: TaskSummary }) => (
   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-soft">
     <span className="flex items-center gap-1.5 font-semibold"><TypeIcon type={t.type} />{t.key}</span>
     <PriorityMark priority={t.priority} />
+    {t.promised && t.kind !== 'done' && <span className="flex items-center gap-1 font-semibold text-ink"><HandHelping aria-hidden className="size-4" />Promised</span>}
+    {t.repeat && <span title={REPEAT_NAMES[t.repeat]} className="flex items-center"><Repeat2 aria-hidden className="size-4" /><span className="sr-only">Repeats: {REPEAT_NAMES[t.repeat]}</span></span>}
     {t.blocked && <span className="flex items-center gap-1 font-bold text-brick"><Ban aria-hidden className="size-4" />Blocked</span>}
     {t.subtasks > 0 && <span title="Subtasks done">{t.subtasksDone}/{t.subtasks}<span className="sr-only"> subtasks done</span></span>}
     {t.comments > 0 && <span className="flex items-center gap-1"><MessageCircle aria-hidden className="size-4" />{t.comments}<span className="sr-only"> comments</span></span>}
@@ -53,7 +56,7 @@ export function NewTaskWindow({ team, projects }: { team: TeamDetail; projects: 
     </Dialog>
   )
 }
-const LAST_PROJECT = 'collabtask:last-project'
+export const LAST_PROJECT = 'collabtask:last-project'
 function NewTaskForm({ team, projects, start }: { team: TeamDetail; projects: ProjectSummary[]; start: Partial<CreateTaskInput> & { projectId?: string } }) {
   const { projectId: startProject, ...fixed } = start
   const last = localStorage.getItem(LAST_PROJECT)
@@ -68,7 +71,7 @@ function NewTaskForm({ team, projects, start }: { team: TeamDetail; projects: Pr
         const data = new FormData(e.currentTarget)
         const input: CreateTaskInput = {
           ...fixed, title: String(data.get('title')), description: String(data.get('description')), priority: data.get('priority') as Priority, type: data.get('type') as TaskType,
-          assigneeId: String(data.get('assignee')) || null, dueOn: String(data.get('due')) || null,
+          assigneeId: String(data.get('assignee')) || null, dueOn: String(data.get('due')) || null, repeat: (String(data.get('repeat')) || null) as Repeat | null,
         }
         act.mutate(() => api('POST', `/projects/${projectId}/tasks`, input), {
           onSuccess: ({ id, key }) => {
@@ -83,10 +86,11 @@ function NewTaskForm({ team, projects, start }: { team: TeamDetail; projects: Pr
       <Field label="What needs doing?" name="title" defaultValue={start.title} required maxLength={200} />
       <div className="grid gap-4 sm:grid-cols-2">
         {!startProject && <label className="font-bold">Project<select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} mt-1.5 font-medium`}>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-        <label className="font-bold">Who<select name="assignee" defaultValue="" className={`${INPUT} mt-1.5 font-medium`}><option value="">No one yet</option>{canTake(team, project).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></label>
-        <label className="font-bold">Due<input type="date" name="due" className={`${INPUT} mt-1.5 font-medium`} /></label>
+        <label className="font-bold">Who<select name="assignee" key={project?.id} defaultValue={start.assigneeId ?? ''} className={`${INPUT} mt-1.5 font-medium`}><option value="">No one yet</option>{canTake(team, project).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></label>
+        <label className="font-bold">Due<input type="date" name="due" defaultValue={start.dueOn ?? ''} className={`${INPUT} mt-1.5 font-medium`} /></label>
         <label className="font-bold">Priority<select name="priority" defaultValue="medium" className={`${INPUT} mt-1.5 font-medium`}>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_NAMES[p]}</option>)}</select></label>
         <label className="font-bold">Type<select name="type" defaultValue="task" className={`${INPUT} mt-1.5 font-medium`}>{TASK_TYPES.map((t) => <option key={t} value={t}>{TYPE_NAMES[t]}</option>)}</select></label>
+        <label className="font-bold">Repeats<select name="repeat" defaultValue="" className={`${INPUT} mt-1.5 font-medium`}><option value="">Never</option>{REPEATS.map((x) => <option key={x} value={x}>{REPEAT_NAMES[x]}</option>)}</select></label>
       </div>
       <label className="block font-bold">Details (optional)<textarea name="description" maxLength={20000} className={`${INPUT} mt-1.5 field-sizing-content max-h-60 min-h-24 py-2.5 font-medium`} /></label>
       <Button type="submit" look="bright" disabled={act.isPending} className="w-full">Create task</Button>
@@ -106,6 +110,17 @@ export function TaskWindow({ id, team, onClose }: { id: string; team: TeamDetail
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <label className="font-bold">{label}<span className="mt-1.5 block font-medium">{children}</span></label>
 const Head = ({ children, action }: { children: ReactNode; action?: ReactNode }) => <div className="mb-2 flex items-center justify-between gap-3"><h3 className="text-xl font-extrabold tracking-tight">{children}</h3>{action}</div>
+
+/** One of the project's own fields. Saves when you leave it. */
+function FieldInput({ field: f, value, className, onSave }: { field: ProjectField; value?: string | number; className: string; onSave: (value: string | number | null) => void }) {
+  if (f.kind === 'choice') return <select value={value ?? ''} onChange={(e) => onSave(e.target.value || null)} className={className}><option value="">Not set</option>{f.options.map((o) => <option key={o}>{o}</option>)}</select>
+  return (
+    <input
+      key={value} type={f.kind === 'text' ? 'text' : f.kind} step="any" maxLength={500} defaultValue={value ?? ''} className={className}
+      onBlur={(e) => { const next = e.target.value.trim() === '' ? null : f.kind === 'number' ? Number(e.target.value) : e.target.value.trim(); if (e.target.validity.valid && next !== (value ?? null)) onSave(next) }}
+    />
+  )
+}
 
 function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClose: () => void }) {
   const me = auth.useSession().data?.user.id
@@ -142,6 +157,7 @@ function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClo
           {t.reporter && `, added by ${t.reporter.name} ${when(t.createdAt)}`}
           {t.source && <>, from <Link to={`/t/${team.id}/chat/${t.source.channelId}?thread=${t.source.messageId}`} className="font-bold text-ink underline underline-offset-4">{channels?.find((c) => c.id === t.source!.channelId)?.name ?? t.source.channelName}</Link></>}
         </p>
+        {t.promised && t.kind !== 'done' && <p className="mt-3 flex items-center gap-2 rounded-2xl bg-lime-soft px-4 py-2.5 font-semibold"><HandHelping aria-hidden className="size-5 shrink-0" />{t.assignee?.userId === me ? 'You promised' : `${t.assignee?.name ?? 'Someone'} promised`} this in chat{t.dueOn ? ` by ${dateOf(t.dueOn)}` : ''}.</p>}
         {t.blocked && <p className="mt-3 flex items-center gap-2 rounded-2xl bg-coral-soft px-4 py-2.5 font-semibold text-brick"><Ban aria-hidden className="size-5 shrink-0" />Waiting on another task. See “Linked tasks” below.</p>}
       </div>
 
@@ -150,12 +166,15 @@ function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClo
         <Row label="Who">
           <select value={t.assignee?.userId ?? ''} onChange={(e) => save({ assigneeId: e.target.value || null })} className={select}><option value="">No one yet</option>{canTake(team, project).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select>
         </Row>
+        <Row label="Starts"><input type="date" key={t.startsOn} defaultValue={t.startsOn ?? ''} max={t.dueOn ?? undefined} onBlur={(e) => { const startsOn = e.target.value || null; if (e.target.validity.valid && startsOn !== t.startsOn) save({ startsOn }) }} className={select} /></Row>
         <Row label="Due"><input type="date" key={t.dueOn} defaultValue={t.dueOn ?? ''} onBlur={(e) => { const dueOn = e.target.value || null; if (e.target.validity.valid && dueOn !== t.dueOn) save({ dueOn }) }} className={select} /></Row>
         <Row label="Priority"><select value={t.priority} onChange={(e) => save({ priority: e.target.value as Priority })} className={select}>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_NAMES[p]}</option>)}</select></Row>
+        <Row label="Repeats"><select value={t.repeat ?? ''} onChange={(e) => save({ repeat: (e.target.value || null) as Repeat | null })} className={select}><option value="">Never</option>{REPEATS.map((x) => <option key={x} value={x}>{REPEAT_NAMES[x]}</option>)}</select></Row>
         <Row label="Type"><select value={t.type} onChange={(e) => save({ type: e.target.value as TaskType })} className={select}>{TASK_TYPES.map((x) => <option key={x} value={x}>{TYPE_NAMES[x]}</option>)}</select></Row>
         <Row label="Sprint"><select value={t.sprintId ?? ''} onChange={(e) => save({ sprintId: e.target.value || null })} className={select}><option value="">None (backlog)</option>{project?.sprints.filter((s) => s.state !== 'done' || s.id === t.sprintId).map((s) => <option key={s.id} value={s.id} disabled={s.state === 'done'}>{s.name}</option>)}</select></Row>
         <Row label="Points"><input type="number" min={0} max={999} key={t.estimate} defaultValue={t.estimate ?? ''} placeholder="How big is it?" onBlur={(e) => { const estimate = e.target.value === '' ? null : Number(e.target.value); if (e.target.validity.valid && estimate !== t.estimate) save({ estimate }) }} className={select} /></Row>
         <Row label="Part of"><select value={t.parent?.id ?? ''} onChange={(e) => save({ parentId: e.target.value || null })} className={select}><option value="">Nothing bigger</option>{others.filter((s) => s.parentId !== t.id).map((s) => <option key={s.id} value={s.id}>{s.key} {s.title}</option>)}</select></Row>
+        {project?.fields.map((f) => <Row key={f.id} label={f.name}><FieldInput field={f} value={t.fields[f.id]} className={select} onSave={(value) => save({ fields: { [f.id]: value } })} /></Row>)}
         <div className="sm:col-span-2">
           <Row label="Labels"><input key={t.labels.join()} defaultValue={t.labels.join(', ')} placeholder="Separate with commas" onBlur={(e) => { const labels = e.target.value.split(',').map((l) => l.trim()).filter(Boolean); if (labels.join() !== t.labels.join()) save({ labels }) }} className={select} /></Row>
         </div>
@@ -168,7 +187,7 @@ function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClo
             <textarea name="description" aria-label="Details" autoFocus defaultValue={t.description} maxLength={20000} className={`${INPUT} field-sizing-content min-h-32 py-3 leading-relaxed`} />
             <div className="flex gap-2"><Button type="submit" disabled={act.isPending}>Save</Button><Button look="quiet" onClick={() => setDescribing(false)}>Cancel</Button></div>
           </form>
-        ) : t.description ? <p className="max-w-[75ch] leading-relaxed break-words whitespace-pre-wrap"><Words text={t.description} mentions={[]} /></p>
+        ) : t.description ? <div className="max-w-[75ch] leading-relaxed break-words"><Words text={t.description} mentions={[]} /></div>
           : edit ? <button type="button" onClick={() => setDescribing(true)} className="min-h-11 w-full rounded-2xl bg-mist px-4 text-left text-soft hover:bg-haze">Add details</button> : <p className="text-soft">None.</p>}
       </section>
 
@@ -216,7 +235,7 @@ function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClo
               {t.comment.map((c) => (
                 <li key={c.id} className="settle flex gap-3">
                   <Avatar name={c.author?.name ?? '?'} />
-                  <div className="min-w-0 flex-1"><p className="flex items-baseline gap-2"><strong>{c.author?.name ?? 'Someone who left'}</strong><time dateTime={c.createdAt} className="text-sm text-soft">{when(c.createdAt)}</time></p><p className="leading-relaxed break-words whitespace-pre-wrap"><Words text={c.body} mentions={c.mentions} me={me} /></p></div>
+                  <div className="min-w-0 flex-1"><p className="flex items-baseline gap-2"><strong>{c.author?.name ?? 'Someone who left'}</strong><time dateTime={c.createdAt} className="text-sm text-soft">{when(c.createdAt)}</time></p><div className="leading-relaxed break-words"><Words text={c.body} mentions={c.mentions} me={me} /></div></div>
                   {(c.author?.userId === me || project?.canManage) && <button type="button" aria-label={`Delete comment by ${c.author?.name ?? 'someone who left'}`} onClick={() => act.mutate(() => api('DELETE', `/comments/${c.id}`))} className="press grid size-10 shrink-0 place-items-center rounded-full text-soft hover:bg-mist"><Trash2 aria-hidden className="size-4" /></button>}
                 </li>
               ))}
@@ -286,7 +305,7 @@ export function Sentence({ a, short }: { a: Activity; short?: boolean }) {
   const from = <strong>{a.from ?? 'nothing'}</strong>, to = <strong>{a.to ?? 'nothing'}</strong>
   const changed = (what: string) => <>changed the {what} of {thing} from {from} to {to}</>
   // Every line below is worked out for every kind, so this must cope with values that are not dates.
-  const day = (d: string | null) => (d && a.kind === 'due' ? dateOf(d) : 'nothing')
+  const day = (d: string | null) => (d && (a.kind === 'due' || a.kind === 'start') ? dateOf(d) : 'nothing')
   const text: Record<Activity['kind'], ReactNode> = {
     joined: a.to ? <>joined through <strong>{a.to}</strong></> : 'joined the team',
     left: a.actor?.name === a.title ? 'left the team' : <>removed <strong>{a.title}</strong> from the team</>,
@@ -297,6 +316,11 @@ export function Sentence({ a, short }: { a: Activity; short?: boolean }) {
     sprint: a.to ? <>moved {thing} into {to}</> : <>moved {thing} to the backlog</>, parent: a.to ? <>put {thing} inside {to}</> : <>took {thing} out of {from}</>,
     comment: <>commented on {thing}{a.to && <>: “{a.to}”</>}</>, link: <>linked {thing}: {a.to}</>, unlink: <>unlinked {thing} from {from}</>, file: <>added {to} to {thing}</>,
     'sprint-started': <>started {thing}</>, 'sprint-completed': <>finished {thing}, {a.to}</>, time: <>spent <strong>{duration(Number(a.to))}</strong> on {thing}</>, rule: <>made the workflow {thing}</>,
+    start: <>changed the start of {thing} from <strong>{day(a.from)}</strong> to <strong>{day(a.to)}</strong></>,
+    repeat: a.to ? <>made {thing} repeat: <strong>{(REPEAT_NAMES as Record<string, string>)[a.to]?.toLowerCase()}</strong></> : <>stopped {thing} repeating</>,
+    hill: a.to ? <>moved {thing} on the hill: <strong>{Number(a.to) >= 100 ? 'done' : Number(a.to) > 50 ? 'getting it done' : 'still working it out'}</strong></> : <>took {thing} off the hill</>,
+    field: a.to ? <>set {to} on {thing}</> : <>cleared {from} on {thing}</>,
+    decision: <>wrote down a decision: <strong>{a.to ?? a.title}</strong></>, page: <>started the page <strong>{a.to ?? a.title}</strong></>, goal: <>set the goal <strong>{a.to ?? a.title}</strong></>,
   }
   return <><strong>{a.actor?.name ?? 'A workflow'}</strong> {text[a.kind]}</>
 }

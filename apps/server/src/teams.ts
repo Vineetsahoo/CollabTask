@@ -1,6 +1,7 @@
 import { changeRoleInput, createTeamInput, updateTeamInput, type TeamDetail, type TeamSummary } from '@collabtask/shared'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
+import { statusOf } from './alerts.ts'
 import { canInvite, HttpError, isAdmin, requireAdmin, requireMember } from './access.ts'
 import type { Database } from './db.ts'
 import type { Live } from './live.ts'
@@ -38,7 +39,7 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
     const { team: t, role } = await requireMember(db, req.params.teamId, req.userId)
     const admin = isAdmin(role)
     const members = await db
-      .select({ userId: user.id, name: user.name, email: user.email, role: teamMember.role, joinedAt: teamMember.joinedAt, lastSeenAt: user.lastSeenAt })
+      .select({ u: user, role: teamMember.role, joinedAt: teamMember.joinedAt })
       .from(teamMember)
       .innerJoin(user, eq(user.id, teamMember.userId))
       .where(eq(teamMember.teamId, t.id))
@@ -59,8 +60,9 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
       role,
       membersCanInvite: t.membersCanInvite,
       canInvite: canInvite(role, t.membersCanInvite),
-      members: members.map(({ email, joinedAt, lastSeenAt, ...m }) => ({
-        ...m, joinedAt: joinedAt.toISOString(), lastSeenAt: lastSeenAt?.toISOString() ?? null, online: live.isOnline(m.userId), ...(admin && { email }),
+      members: members.map(({ u, role, joinedAt }) => ({
+        userId: u.id, name: u.name, role, joinedAt: joinedAt.toISOString(), lastSeenAt: u.lastSeenAt?.toISOString() ?? null, online: live.isOnline(u.id),
+        organization: u.organization ?? '', status: statusOf(u), ...(admin && { email: u.email }),
       })),
       requests: requests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
     }

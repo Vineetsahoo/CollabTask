@@ -17,10 +17,10 @@ const PICTURES: [string, (b: Buffer) => boolean][] = [
 export const fileInfo = { id: file.id, name: file.name, type: file.type, size: file.size }
 
 /** Attaches files this person uploaded and hasn't used yet. Anyone else's are ignored. */
-export async function attachFiles(tx: Db, ids: string[], userId: string, to: { messageId: string } | { taskId: string }) {
+export async function attachFiles(tx: Db, ids: string[], userId: string, to: { messageId: string } | { taskId: string } | { laterId: string }) {
   if (!ids.length) return
   const done = await tx.update(file).set(to)
-    .where(and(inArray(file.id, ids), eq(file.uploadedBy, userId), isNull(file.messageId), isNull(file.taskId))).returning({ id: file.id })
+    .where(and(inArray(file.id, ids), eq(file.uploadedBy, userId), isNull(file.messageId), isNull(file.taskId), isNull(file.laterId))).returning({ id: file.id })
   if (done.length !== new Set(ids).size) throw new HttpError(400, 'One of those files is no longer available. Add it again.')
 }
 
@@ -34,7 +34,7 @@ export function fileRoutes(app: FastifyInstance, db: Database, live: Live) {
     // Control characters could break the download header.
     name = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(-120) || 'file'
     // Files that were uploaded but never sent.
-    await db.delete(file).where(and(eq(file.uploadedBy, userId), isNull(file.messageId), isNull(file.taskId), lt(file.createdAt, new Date(Date.now() - 86_400_000))))
+    await db.delete(file).where(and(eq(file.uploadedBy, userId), isNull(file.messageId), isNull(file.taskId), isNull(file.laterId), lt(file.createdAt, new Date(Date.now() - 86_400_000))))
     const type = PICTURES.find(([, is]) => is(body))?.[0] ?? 'application/octet-stream'
     const [row] = await db.insert(file).values({ uploadedBy: userId, name, type, size: body.length, data: body }).returning(fileInfo)
     return row!

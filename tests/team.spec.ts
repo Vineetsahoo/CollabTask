@@ -4,6 +4,7 @@ import { PNG } from 'pngjs'
 
 const jsQR = ((jsQRModule as { default?: unknown }).default ?? jsQRModule) as typeof import('jsqr').default
 
+const PASSWORD = 'nine lime balloons rise'
 /** A separate person: their own browser, cookies and storage. */
 async function newPerson(browser: Browser, problems: string[], options = {}) {
   const page = await (await browser.newContext(options)).newPage()
@@ -15,7 +16,8 @@ async function newPerson(browser: Browser, problems: string[], options = {}) {
 async function signUp(page: Page, name: string) {
   await page.getByLabel('Your name').fill(name)
   await page.getByLabel('Email').fill(`${name.toLowerCase()}@example.test`)
-  await page.getByLabel('Password').fill('a-long-test-password')
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.getByRole('checkbox', { name: /terms/i }).check()
   // Real limits are on: 3 new accounts from one address every 10 seconds.
   await expect(async () => {
     await page.getByRole('button', { name: 'Create account' }).click({ timeout: 1000 })
@@ -26,8 +28,13 @@ async function signUp(page: Page, name: string) {
 async function scan(page: Page) {
   const image = page.getByRole('img', { name: /QR code/ }).first()
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0)
-  const { data, width, height } = PNG.sync.read(await image.screenshot())
-  return jsQR(new Uint8ClampedArray(data), width, height)?.data
+  // Like a camera, it keeps looking while a passing note covers the code.
+  let found: string | undefined
+  await expect.poll(async () => {
+    const { data, width, height } = PNG.sync.read(await image.screenshot())
+    return (found = jsQR(new Uint8ClampedArray(data), width, height)?.data)
+  }).toBeTruthy()
+  return found
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true })
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
@@ -104,7 +111,7 @@ test('a new team: scan to join, approve, remove', async ({ browser }) => {
   await expect(asha.getByRole('link', { name: 'Create your account' }).first()).toBeVisible()
   await asha.goto('/app')
   await asha.getByLabel('Email').fill('asha@example.test')
-  await asha.getByLabel('Password').fill('a-long-test-password')
+  await asha.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await asha.getByRole('button', { name: 'Sign in' }).click()
   await expect(heading(asha, /, Asha$/)).toBeVisible()
 
@@ -260,4 +267,130 @@ test('two people talk, turn it into a task and finish it, live', async ({ browse
   }
   // The browser itself reports the tunnel.
   expect(problems.filter((p) => !p.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([])
+})
+
+test('promises, decisions, a request from outside, and catching up', async ({ browser }) => {
+  const problems: string[] = []
+  const ana = await newPerson(browser, problems)
+  await ana.goto('/sign-up')
+  // The rules are shown while typing, and a weak password goes nowhere.
+  await ana.getByLabel('Your name').fill('Ana')
+  await ana.getByLabel('Email').fill('ana@example.test')
+  await ana.getByLabel('Password', { exact: true }).fill('ana@example.test')
+  await ana.getByRole('checkbox', { name: /terms/i }).check()
+  await ana.getByRole('button', { name: 'Create account' }).click()
+  await expect(ana).toHaveURL(/sign-up/)
+  await shot(ana, '20-password-rules')
+  await ana.getByLabel(/Organisation/).fill('Riverside School')
+  await signUp(ana, 'Ana')
+  await ana.getByLabel('Team name').fill('Play Crew')
+  await ana.getByRole('button', { name: 'Create team' }).click()
+  await ana.getByRole('button', { name: 'New project' }).click()
+  await ana.getByLabel('Project name').fill('School play')
+  await ana.getByLabel('Start from').selectOption('event')
+  await ana.getByRole('button', { name: 'Start project' }).click()
+  await expect(heading(ana, 'School play')).toBeVisible()
+  await ana.goto(ana.url().replace(/\/p\/.*/, '/invites'))
+  await ana.getByRole('button', { name: 'Create a QR code and link' }).click()
+  const joinLink = await scan(ana)
+  const ben = await newPerson(browser, problems, PHONE)
+  await ben.goto(joinLink!)
+  await ben.getByRole('link', { name: 'Create an account to join' }).click()
+  await signUp(ben, 'Ben')
+  await ben.getByRole('button', { name: 'Join Play Crew' }).click()
+  await expect(heading(ben, /, Ben/)).toBeVisible()
+
+  // A promise typed in chat becomes a dated task.
+  await nav(ana).getByRole('link', { name: 'general' }).click()
+  const box = ana.getByLabel('Message general')
+  await box.fill("I'll paint the backdrop by Friday")
+  await ana.keyboard.press('Enter')
+  const promise = ana.getByRole('region', { name: 'Promise' })
+  await expect(promise).toContainText(/paint the backdrop/i)
+  await shot(ana, '21-promise')
+  await promise.getByRole('button', { name: 'Make it a task' }).click()
+  await expect(ana.getByRole('link', { name: /paint the backdrop.*SP-/i })).toBeVisible()
+
+  // A poll, answered on a phone, whose winner becomes a decision.
+  await ana.getByRole('button', { name: 'Formatting and more' }).click()
+  await ana.getByRole('button', { name: 'Ask everyone (poll)' }).click()
+  await ana.getByLabel('Question').fill('When do we rehearse?')
+  await ana.getByLabel('Answer 1').fill('Tuesday')
+  await ana.getByLabel('Answer 2').fill('Thursday')
+  await ana.getByRole('button', { name: 'Post poll' }).click()
+  const general = ana.url()
+  await ben.goto(general)
+  await ben.getByRole('radio', { name: /Thursday/ }).click()
+  await expect(ana.getByRole('radio', { name: /Thursday.*1/ })).toBeVisible()
+  await fits(ben)
+  await ana.getByRole('button', { name: 'Make it a decision' }).click()
+  await ana.getByRole('button', { name: 'Write it down' }).click()
+  await expect(ben.getByText('Decided', { exact: true })).toBeVisible()
+  await nav(ana).getByRole('link', { name: 'School play' }).click()
+  await ana.getByRole('link', { name: 'Decisions' }).click()
+  await expect(ana.getByText('When do we rehearse? Thursday')).toBeVisible()
+
+  // Sent later: it waits, then goes out once.
+  await ana.goto(general)
+  await box.fill('Bring your **scripts**')
+  await ana.getByRole('button', { name: 'Formatting and more' }).click()
+  await ana.getByRole('button', { name: 'Send later' }).click()
+  await ana.getByRole('button', { name: /Tomorrow morning/ }).click()
+  await expect(box).toHaveValue('')
+  await nav(ana).getByRole('link', { name: 'Saved' }).click()
+  await expect(ana.getByText('scripts')).toBeVisible()
+  await expect(ben.getByText('scripts')).toHaveCount(0)
+  await ana.getByRole('button', { name: 'Send now' }).click()
+  await expect(ben.getByText('scripts')).toHaveCount(1, { timeout: 25_000 })
+  await expect(ana.getByText('scripts')).toHaveCount(0)
+
+  // Someone with no account asks for something. It becomes a task with a date, on the calendar.
+  await nav(ana).getByRole('link', { name: 'School play' }).click()
+  await ana.getByRole('link', { name: 'Requests' }).click()
+  await ana.getByRole('button', { name: 'Make a form' }).click()
+  await ana.getByRole('button', { name: 'Make the form' }).click()
+  const formLink = await scan(ana)
+  expect(formLink).toMatch(/\/f\/[\w-]{20,}$/)
+  const stranger = await newPerson(browser, problems, PHONE)
+  await stranger.goto(formLink!)
+  await stranger.getByLabel('What do you need?').fill('Two front-row seats')
+  await stranger.getByLabel('Your name').fill('Grandma Jo')
+  await stranger.getByLabel(/When do you need it/).fill(new Date().toLocaleDateString('en-CA'))
+  await fits(stranger)
+  await stranger.getByRole('button', { name: 'Send request' }).click()
+  await expect(stranger.getByRole('heading', { level: 1 })).toHaveText('On its way')
+  await expect(ana.getByText('Two front-row seats')).toBeVisible()
+  await shot(ana, '22-requests')
+  await ana.getByRole('button', { name: 'Make it a task' }).click()
+  await expect(ana.getByRole('button', { name: 'Decline' })).toHaveCount(0)
+  await nav(ana).getByRole('link', { name: 'Calendar', exact: true }).click()
+  await expect(ana.getByRole('link', { name: 'Two front-row seats' }).first()).toBeVisible()
+
+  // Two people write in the same page. Neither loses anything.
+  await nav(ana).getByRole('link', { name: 'Pages' }).click()
+  await ana.getByRole('button', { name: 'New page' }).click()
+  await ana.getByLabel('What is it about?').fill('Running order')
+  await ana.getByRole('button', { name: 'Start writing' }).click()
+  await ana.getByLabel('Page', { exact: true }).fill('Opening\n\nMiddle\n\nEnd')
+  await ana.getByRole('button', { name: 'Save' }).click()
+  await expect(ana.getByText('Middle')).toBeVisible()
+  await ben.goto(ana.url().split('?')[0] + '?edit=1')
+  await ben.getByLabel('Page', { exact: true }).fill('Opening\n\nMiddle\n\nEnd, then cake')
+  await ana.getByRole('button', { name: 'Edit' }).click()
+  await ana.getByLabel('Page', { exact: true }).fill('Opening song\n\nMiddle\n\nEnd')
+  await ana.getByRole('button', { name: 'Save' }).click()
+  await expect(ana.getByText('Opening song')).toBeVisible()
+  await expect(ben.getByText('just saved a change', { exact: false })).toBeVisible()
+  await ben.getByRole('button', { name: 'Save' }).click()
+  await expect(ben.getByText('End, then cake')).toBeVisible()
+  await expect(ben.getByText('Opening song')).toBeVisible()
+
+  // Everything that changed, on one page.
+  await ben.goto(general.replace(/\/chat\/.*/, '/away'))
+  await expect(ben.getByText('When do we rehearse? Thursday')).toBeVisible()
+  await fits(ben)
+  await shot(ben, '23-phone-catch-up')
+  await ben.getByRole('button', { name: "I'm caught up" }).click()
+  await expect(heading(ben, /, Ben/)).toBeVisible()
+  expect(problems.filter((p) => !p.startsWith('400 /api/auth/sign-up'))).toEqual([])
 })

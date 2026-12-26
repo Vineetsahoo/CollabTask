@@ -1,6 +1,6 @@
-import type { Notification, NotificationKind, SearchResults, TeamDetail } from '@collabtask/shared'
+import { noticeLink, noticeTitle, type NotificationKind, type SearchResults, type TeamDetail } from '@collabtask/shared'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { AtSign, CalendarClock, CheckSquare, Hash, MessageSquare, MessageSquareReply, UserPlus, Workflow, type LucideIcon } from 'lucide-react'
+import { AlarmClock, AtSign, CalendarClock, CalendarDays, CheckSquare, HandHelping, Hash, Inbox, MailWarning, MessageCircleQuestion, MessageSquare, MessageSquareReply, UserPlus, Workflow, type LucideIcon } from 'lucide-react'
 import { useDeferredValue, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, noticesQuery } from '../api.ts'
@@ -8,18 +8,10 @@ import { when } from '../format.ts'
 import { Avatar, Button, Dialog, ErrorNote, INPUT, Loading, useAct } from '../ui.tsx'
 import { openDirect } from './chat.tsx'
 
-const KINDS: Record<NotificationKind, [LucideIcon, (from: string) => string]> = {
-  mention: [AtSign, (from) => `${from} mentioned you`],
-  reply: [MessageSquareReply, (from) => `${from} replied to you`],
-  comment: [MessageSquare, (from) => `${from} commented on your task`],
-  assigned: [CheckSquare, (from) => `${from} gave you a task`],
-  request: [UserPlus, (from) => `${from} wants to join`],
-  due: [CalendarClock, () => 'Due soon'],
-  workflow: [Workflow, () => 'Workflow'],
+const ICONS: Record<NotificationKind, LucideIcon> = {
+  mention: AtSign, reply: MessageSquareReply, comment: MessageSquare, assigned: CheckSquare, request: UserPlus, due: CalendarClock, workflow: Workflow,
+  slipped: HandHelping, reminder: AlarmClock, checkin: MessageCircleQuestion, event: CalendarDays, form: Inbox, unsent: MailWarning,
 }
-export const noticeTitle = (n: Notification) => KINDS[n.kind][1](n.from ?? 'Someone')
-export const noticeLink = (teamId: string, n: Notification) =>
-  n.kind === 'request' ? `/t/${teamId}/people` : n.taskId ? `/t/${teamId}/my-tasks?task=${n.taskId}` : n.channelId ? `/t/${teamId}/chat/${n.channelId}?thread=${n.messageId}` : `/t/${teamId}`
 
 export function Notices({ team, onClose }: { team: TeamDetail; onClose: () => void }) {
   const notices = useQuery(noticesQuery(team.id))
@@ -32,11 +24,11 @@ export function Notices({ team, onClose }: { team: TeamDetail; onClose: () => vo
           {notices.data.some((n) => !n.read) && <Button look="quiet" onClick={() => read()} className="mb-4">Mark all as read</Button>}
           <ul className="space-y-1">
             {notices.data.map((n) => {
-              const Icon = KINDS[n.kind][0]
+              const Icon = ICONS[n.kind]
               return (
                 <li key={n.id}>
                   <Link to={noticeLink(team.id, n)} onClick={() => { if (!n.read) read([n.id]); onClose() }} className={`flex gap-3 rounded-2xl p-3 hover:bg-mist ${n.read ? '' : 'bg-lime-soft'}`}>
-                    <Icon aria-hidden className="mt-0.5 size-5 shrink-0" /><span className="min-w-0 flex-1"><strong className="block">{noticeTitle(n)}{!n.read && <span className="sr-only"> (new)</span>}</strong><span className="line-clamp-2 break-words text-ink-soft">{n.text}</span></span><time dateTime={n.at} className="shrink-0 text-sm text-soft">{when(n.at)}</time>
+                    <Icon aria-hidden className="mt-0.5 size-5 shrink-0" /><span className="min-w-0 flex-1"><strong className="block">{noticeTitle(n.kind, n.from ?? 'Someone')}{!n.read && <span className="sr-only"> (new)</span>}</strong><span className="line-clamp-2 break-words text-ink-soft">{n.text}</span></span><time dateTime={n.at} className="shrink-0 text-sm text-soft">{when(n.at)}</time>
                   </Link>
                 </li>
               )
@@ -83,7 +75,7 @@ export function SearchWindow({ team, onClose }: { team: TeamDetail; onClose: () 
         {r && (
           <>
             {section('Tasks', r.tasks.map((t) => <li key={t.id}><Link to={`?task=${t.id}`} onClick={onClose} className={row}><CheckSquare aria-hidden className="size-5 shrink-0" /><span className="min-w-0 flex-1"><strong className={`block break-words ${t.done ? 'text-soft line-through' : ''}`}>{t.title}</strong><span className="text-sm text-soft">{t.key}, {t.projectName}</span></span></Link></li>))}
-            {section('Messages', r.messages.map((m, i) => <li key={`${m.id}-${i}`}><Link to={`${base}/chat/${m.channelId}?thread=${m.id}`} onClick={onClose} className={row}><MessageSquare aria-hidden className="size-5 shrink-0" /><span className="min-w-0 flex-1"><span className="line-clamp-2 break-words">{m.body}</span><span className="text-sm text-soft">{m.author ?? 'Workflow'} in {m.channelName}, {when(m.at)}</span></span></Link></li>))}
+            {section('Messages', r.messages.map((m, i) => <li key={`${m.id}-${i}`}><Link to={`${base}/chat/${m.channelId}?thread=${m.id}`} onClick={onClose} className={row}><MessageSquare aria-hidden className="size-5 shrink-0" /><span className="min-w-0 flex-1"><span className="line-clamp-2 break-words">{m.body}</span><span className="text-sm text-soft">{m.author ?? 'CollabTask'} in {m.channelName}, {when(m.at)}</span></span></Link></li>))}
             {section('People', r.people.map((p) => <li key={p.userId}><button type="button" onClick={() => act.mutate(() => openDirect(team.id, [p.userId]), { onSuccess: (to) => { onClose(); navigate(to) } })} className={row}><Avatar name={p.name} className="size-8 text-xs" /><strong>{p.name}</strong></button></li>))}
             {section('Groups', r.channels.map((c) => <li key={c.id}><Link to={c.joined ? `${base}/chat/${c.id}` : `${base}/chat`} onClick={onClose} className={row}><Hash aria-hidden className="size-5 shrink-0" /><strong className="flex-1">{c.name}</strong>{!c.joined && <span className="text-sm text-soft">Not joined</span>}</Link></li>))}
           </>

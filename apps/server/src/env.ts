@@ -6,10 +6,8 @@ const schema = z.object({
   PUBLIC_URL: z.url().transform((v) => new URL(v).origin),
   DATABASE_URL: z.string().min(1),
   AUTH_SECRET: z.string().min(32, 'must be at least 32 characters. Run `npm run setup`.'),
-  GOOGLE_CLIENT_ID: optional,
-  GOOGLE_CLIENT_SECRET: optional,
-  SMTP_URL: optional,
-  EMAIL_FROM: optional,
+  OPERATOR_NAME: optional,
+  CONTACT_EMAIL: optional.pipe(z.email('must be an email address.').optional()),
   PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 })
 export type Env = z.infer<typeof schema>

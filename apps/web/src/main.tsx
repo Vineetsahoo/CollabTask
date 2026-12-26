@@ -5,7 +5,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } fr
 import { Toaster, useSonner } from 'sonner'
 import { auth, queries } from './api.ts'
 import { useLive } from './live.ts'
-import { ForgotPassword, ResetPassword, SignIn, SignUp } from './pages/account.tsx'
+import { SignIn, SignUp } from './pages/account.tsx'
 import { NotFound, PageError } from './pages/oops.tsx'
 import { Landing } from './pages/landing.tsx'
 import { EnterCode, Join } from './pages/join.tsx'
@@ -46,14 +46,17 @@ const router = createBrowserRouter([
       { path: '/', element: <Landing /> },
       { path: '/sign-in', element: <SignIn /> },
       { path: '/sign-up', element: <SignUp /> },
-      { path: '/forgot', element: <ForgotPassword /> },
-      { path: '/reset', element: <ResetPassword /> },
+      { path: '/privacy', lazy: async () => ({ Component: (await import('./pages/legal.tsx')).Privacy }) },
+      { path: '/cookies', lazy: async () => ({ Component: (await import('./pages/legal.tsx')).Cookies }) },
+      { path: '/terms', lazy: async () => ({ Component: (await import('./pages/legal.tsx')).Terms }) },
+      { path: '/f/:token', lazy: async () => ({ Component: (await import('./pages/ask.tsx')).Ask }) },
       { path: '/join', element: <EnterCode /> },
       { path: '/join/:key', element: <Join /> },
       {
         element: <SignedIn />,
         children: [
           { path: '/app', lazy: async () => ({ Component: (await import('./pages/team.tsx')).OpenApp }) },
+          { path: '/account', lazy: async () => ({ Component: (await import('./pages/you.tsx')).Account }) },
           { path: '/new-team', lazy: async () => ({ Component: (await import('./pages/team.tsx')).NewTeam }) },
           {
             path: '/t/:teamId',
@@ -69,6 +72,14 @@ const router = createBrowserRouter([
                 { path: 'p/:projectId', element: <Navigate to="board" replace /> },
                 { path: 'p/:projectId/:view', lazy: async () => ({ Component: (await import('./pages/project.tsx')).Project }) },
                 { path: 'my-tasks', lazy: async () => ({ Component: (await import('./pages/tasks.tsx')).MyTasks }) },
+                { path: 'calendar', lazy: async () => ({ Component: (await import('./pages/calendar.tsx')).TeamCalendar }) },
+                { path: 'away', lazy: async () => ({ Component: (await import('./pages/away.tsx')).CatchUp }) },
+                { path: 'saved', lazy: async () => ({ Component: (await import('./pages/saved.tsx')).SavedPage }) },
+                { path: 'pages', lazy: async () => ({ Component: (await import('./pages/pages.tsx')).Pages }) },
+                { path: 'pages/:pageId', lazy: async () => ({ Component: (await import('./pages/pages.tsx')).OnePage }) },
+                { path: 'goals', lazy: async () => ({ Component: (await import('./pages/goals.tsx')).Goals }) },
+                { path: 'workload', lazy: async () => ({ Component: (await import('./pages/goals.tsx')).Workload }) },
+                { path: 'check-ins', lazy: async () => ({ Component: (await import('./pages/checkins.tsx')).Checkins }) },
                 { path: 'activity', lazy: async () => ({ Component: (await import('./pages/activity.tsx')).ActivityPage }) },
                 { path: 'time', lazy: async () => ({ Component: (await import('./pages/time.tsx')).TimePage }) },
                 { path: 'reports', lazy: async () => ({ Component: (await import('./pages/reports.tsx')).Reports }) },

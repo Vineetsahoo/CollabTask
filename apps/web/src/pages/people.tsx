@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, auth, queries } from '../api.ts'
 import { when } from '../format.ts'
-import { Avatar, Button, ButtonLink, ConfirmButton, Page } from '../ui.tsx'
+import { Avatar, Button, ButtonLink, ConfirmButton, Page, StatusText } from '../ui.tsx'
 import { openDirect } from './chat.tsx'
 import { useTeam } from '../state.ts'
 
@@ -53,7 +53,8 @@ export function People() {
             <li key={m.userId} className="settle flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-2 py-2 hover:bg-mist">
               <Avatar name={m.name} online={m.online} className="size-11" />
               <div className="min-w-0 flex-1 basis-40">
-                <p className="font-bold break-words">{m.name}{m.userId === me && <span className="font-normal text-soft"> (you)</span>}</p>
+                <p className="font-bold break-words">{m.name}{m.userId === me && <span className="font-normal text-soft"> (you)</span>}{m.organization && <span className="font-medium text-soft">, {m.organization}</span>}</p>
+                {m.status && <p className="break-words"><StatusText status={m.status} /></p>}
                 <p className="text-sm break-all text-soft">{m.online ? 'Online' : m.lastSeenAt ? `Last here ${when(m.lastSeenAt)}` : 'Not online'}{m.email && `, ${m.email}`}</p>
               </div>
               {m.userId !== me && <Button look="bare" className="px-3" aria-label={`Message ${m.name}`} title={`Message ${m.name}`} onClick={() => void openDirect(team.id, [m.userId]).then(navigate, (error) => void toast(error.message))}><MessageCircle aria-hidden className="size-5" /></Button>}
