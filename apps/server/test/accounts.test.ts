@@ -77,13 +77,13 @@ describe('accounts', () => {
 describe('requests', () => {
   it('needs a session for everything that is not public', async () => {
     expect((await s.call('GET', '/api/teams')).status).toBe(401)
-    expect((await s.call('POST', '/api/teams', { body: { name: 'x', color: '#1F6F54' } })).status).toBe(401)
+    expect((await s.call('POST', '/api/teams', { body: { name: 'x', color: '#c5f82a' } })).status).toBe(401)
     expect((await s.call('GET', '/api/config')).body).toEqual({ google: true, email: true, localOnly: true })
   })
 
   it('refuses changes sent from another site', async () => {
     const kai = await s.person('Kai')
-    const { status } = await s.call('POST', '/api/teams', { cookie: kai.cookie, body: { name: 'x', color: '#1F6F54' }, headers: { origin: 'https://evil.example' } })
+    const { status } = await s.call('POST', '/api/teams', { cookie: kai.cookie, body: { name: 'x', color: '#c5f82a' }, headers: { origin: 'https://evil.example' } })
     expect(status).toBe(403)
   })
 })

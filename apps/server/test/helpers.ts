@@ -52,7 +52,7 @@ export async function startTestServer({ sendEmail, limits = false, env = {} }: {
   type Person = Awaited<ReturnType<typeof person>>
 
   async function makeTeam(owner: Person, name = 'Night Owls') {
-    const { body } = await owner.as('POST', '/api/teams', { name, color: '#1F6F54' })
+    const { body } = await owner.as('POST', '/api/teams', { name, color: '#c5f82a' })
     return body.id as string
   }
   async function makeInvite(by: Person, teamId: string, options = {}) {

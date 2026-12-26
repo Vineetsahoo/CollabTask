@@ -2,8 +2,12 @@
 
 Team chat and task tracking in one place, where any message can become a task.
 
-**Working now (phase 1):** accounts, teams, roles, and invites by link, QR code or short code, with live updates.
-**Next:** chat, then tasks and activity. See [the plan](docs/plan.md).
+- **Teams:** roles, and invites by link, QR code or short code, for a whole team or one group
+- **Chat:** groups, direct messages, replies, mentions, reactions, pins, files, unread counts, and catching up after a lost connection
+- **Tasks:** boards with your own columns, backlog, sprints, list view, subtasks, linked tasks, comments, files
+- **Every day:** home, my tasks, notifications, search, activity, time tracking, reports, workflows
+
+**Not built yet:** password reset by email, and dark mode. See [the plan](docs/plan.md).
 
 ## Run it
 
@@ -44,7 +48,7 @@ npm run test:e2e   # two people in two browsers
 
 | Folder | What's in it |
 |---|---|
-| `apps/server/src` | Accounts, teams, invites, live updates, database tables |
+| `apps/server/src` | Accounts, teams, chat, tasks, reports, live updates, database tables |
 | `apps/server/migrations` | Database changes. After editing `schema.ts`, run `npm run migration -w @collabtask/server` |
 | `apps/web/src` | The screens |
 | `packages/shared` | Input rules and data shapes used by both |

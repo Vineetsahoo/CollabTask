@@ -12,8 +12,14 @@ import { createAuth } from './auth.ts'
 import type { Database } from './db.ts'
 import type { SendEmail } from './email.ts'
 import type { Env } from './env.ts'
+import { insightRoutes } from './insight.ts'
 import { inviteRoutes } from './invites.ts'
+import { chatRoutes } from './chat.ts'
+import { fileRoutes } from './files.ts'
+import { historyRoutes, remindAboutDueTasks } from './history.ts'
 import { createLive } from './live.ts'
+import { projectRoutes } from './projects.ts'
+import { taskRoutes } from './tasks.ts'
 import { teamRoutes } from './teams.ts'
 
 declare module 'fastify' {
@@ -32,9 +38,9 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env; db: Database; sendEmail?: SendEmail; limits?: boolean }) {
   const https = env.PUBLIC_URL.startsWith('https:')
   const app = Fastify({ trustProxy: (_address, hop) => hop < env.PROXY_HOPS, bodyLimit: 100_000 })
-  const live = createLive(app.server, env.PUBLIC_URL)
+  const live = createLive(app.server, env.PUBLIC_URL, db)
   const auth = createAuth({ env, db, sendEmail, onPasswordReset: live.disconnectUser, rateLimit: limits })
-  live.start(auth, db)
+  live.start(auth)
   app.addHook('preClose', async () => void (await live.io.close()))
 
   // Plain-text bodies can be sent from other sites without the browser checking first.
@@ -42,11 +48,13 @@ export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env
 
   await app.register(helmet, {
     strictTransportSecurity: https,
+    // Browsers ignore this one on plain http, and complain about it.
+    crossOriginOpenerPolicy: https,
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
         frameAncestors: ["'none'"],
         // On plain http (your own network) this would break every file the page loads.
@@ -54,7 +62,8 @@ export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env
       },
     },
   })
-  if (limits) await app.register(rateLimit, { max: 600, timeWindow: '1 minute' })
+  // Counted per address, and a whole office can share one. Sign-in and invite codes have their own, much lower limits.
+  if (limits) await app.register(rateLimit, { max: 3000, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/api/') })
 
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? 'Check what you entered.' })
@@ -106,6 +115,17 @@ export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env
   app.get('/api/health', { config: { public: true } }, () => ({ ok: true }))
   teamRoutes(app, db, live)
   inviteRoutes(app, db, live, env.PUBLIC_URL)
+  chatRoutes(app, db, live)
+  fileRoutes(app, db, live)
+  historyRoutes(app, db, live)
+  projectRoutes(app, db, live)
+  taskRoutes(app, db, live)
+  insightRoutes(app, db, live)
+
+  const remind = () => void remindAboutDueTasks(live).catch((error) => console.error('Could not send reminders:', error.message))
+  const reminders = setInterval(remind, 15 * 60_000)
+  app.addHook('onReady', async () => remind())
+  app.addHook('preClose', async () => clearInterval(reminders))
 
   const hasWeb = existsSync(WEB)
   if (hasWeb) {

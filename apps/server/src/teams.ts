@@ -1,10 +1,12 @@
 import { changeRoleInput, createTeamInput, updateTeamInput, type TeamDetail, type TeamSummary } from '@collabtask/shared'
-import { and, asc, eq, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { canInvite, HttpError, isAdmin, requireAdmin, requireMember } from './access.ts'
 import type { Database } from './db.ts'
 import type { Live } from './live.ts'
-import { joinRequest, team, teamMember, user } from './schema.ts'
+import { channel, channelMember, joinRequest, project, projectGuest, task, team, teamMember, user } from './schema.ts'
+import { addToChannel, addToDefaultGroups, createDefaultGroup } from './chat.ts'
+import { record } from './history.ts'
 
 type TeamParams = { Params: { teamId: string } }
 type PersonParams = { Params: { teamId: string; userId: string } }
@@ -23,6 +25,8 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
     const created = await db.transaction(async (tx) => {
       const [row] = await tx.insert(team).values(input).returning()
       await tx.insert(teamMember).values({ teamId: row!.id, userId: req.userId, role: 'owner' })
+      await createDefaultGroup(tx, row!.id, req.userId)
+      await record(tx, { teamId: row!.id, actorId: req.userId, kind: 'joined' })
       return row!
     })
     live.joined(created.id, req.userId)
@@ -34,16 +38,17 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
     const { team: t, role } = await requireMember(db, req.params.teamId, req.userId)
     const admin = isAdmin(role)
     const members = await db
-      .select({ userId: user.id, name: user.name, email: user.email, role: teamMember.role, joinedAt: teamMember.joinedAt })
+      .select({ userId: user.id, name: user.name, email: user.email, role: teamMember.role, joinedAt: teamMember.joinedAt, lastSeenAt: user.lastSeenAt })
       .from(teamMember)
       .innerJoin(user, eq(user.id, teamMember.userId))
       .where(eq(teamMember.teamId, t.id))
       .orderBy(asc(teamMember.joinedAt), asc(user.id))
     const requests = admin
       ? await db
-          .select({ userId: user.id, name: user.name, email: user.email, role: joinRequest.role, createdAt: joinRequest.createdAt })
+          .select({ userId: user.id, name: user.name, email: user.email, role: joinRequest.role, createdAt: joinRequest.createdAt, channelName: channel.name })
           .from(joinRequest)
           .innerJoin(user, eq(user.id, joinRequest.userId))
+          .leftJoin(channel, eq(channel.id, joinRequest.channelId))
           .where(eq(joinRequest.teamId, t.id))
           .orderBy(asc(joinRequest.createdAt))
       : []
@@ -54,7 +59,9 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
       role,
       membersCanInvite: t.membersCanInvite,
       canInvite: canInvite(role, t.membersCanInvite),
-      members: members.map(({ email, joinedAt, ...m }) => ({ ...m, joinedAt: joinedAt.toISOString(), ...(admin && { email }) })),
+      members: members.map(({ email, joinedAt, lastSeenAt, ...m }) => ({
+        ...m, joinedAt: joinedAt.toISOString(), lastSeenAt: lastSeenAt?.toISOString() ?? null, online: live.isOnline(m.userId), ...(admin && { email }),
+      })),
       requests: requests.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
     }
   })
@@ -77,9 +84,13 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
   app.patch<PersonParams>('/api/teams/:teamId/members/:userId', async (req, reply) => {
     const { team: t } = await requireAdmin(db, req.params.teamId, req.userId)
     const { role } = changeRoleInput.parse(req.body)
-    const changed = await db.update(teamMember).set({ role }).where(notOwner(t.id, req.params.userId)).returning()
+    const changed = await db.transaction(async (tx) => {
+      const rows = await tx.update(teamMember).set({ role }).where(notOwner(t.id, req.params.userId)).returning()
+      if (rows.length && role !== 'guest') await addToDefaultGroups(tx, t.id, req.params.userId)
+      return rows
+    })
     if (!changed.length) throw new HttpError(404, "That person isn't in the team, or is its owner.")
-    live.teamChanged(t.id)
+    live.joined(t.id, req.params.userId)
     return reply.code(204).send()
   })
 
@@ -87,7 +98,20 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
   app.delete<PersonParams>('/api/teams/:teamId/members/:userId', async (req, reply) => {
     const leaving = req.params.userId === req.userId
     const { team: t } = await (leaving ? requireMember : requireAdmin)(db, req.params.teamId, req.userId)
-    const removed = await db.delete(teamMember).where(notOwner(t.id, req.params.userId)).returning()
+    const removed = await db.transaction(async (tx) => {
+      const gone = await tx.delete(teamMember).where(notOwner(t.id, req.params.userId)).returning()
+      if (!gone.length) return gone
+      const who = req.params.userId
+      const projects = () => tx.select({ id: project.id }).from(project).where(eq(project.teamId, t.id))
+      // Direct messages stay for the other person. The access check already keeps this one out.
+      const groups = tx.select({ id: channel.id }).from(channel).where(and(eq(channel.teamId, t.id), ne(channel.kind, 'dm')))
+      await tx.delete(channelMember).where(and(eq(channelMember.userId, who), inArray(channelMember.channelId, groups)))
+      await tx.delete(projectGuest).where(and(eq(projectGuest.userId, who), inArray(projectGuest.projectId, projects())))
+      await tx.update(task).set({ assigneeId: null }).where(and(eq(task.assigneeId, who), inArray(task.projectId, projects())))
+      const [person] = await tx.select({ name: user.name }).from(user).where(eq(user.id, who))
+      await record(tx, { teamId: t.id, actorId: req.userId, kind: 'left', title: person?.name ?? null })
+      return gone
+    })
     if (!removed.length) {
       throw leaving
         ? new HttpError(409, "The owner can't leave. Delete the team instead.")
@@ -102,7 +126,12 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
     await db.transaction(async (tx) => {
       const [request] = await tx.delete(joinRequest).where(pending(t.id, req.params.userId)).returning()
       if (!request) throw new HttpError(404, 'This request was already answered.')
-      await tx.insert(teamMember).values({ teamId: t.id, userId: request.userId, role: request.role }).onConflictDoNothing()
+      await tx.insert(teamMember).values({ teamId: t.id, userId: request.userId, role: request.role }).onConflictDoNothing().returning().then(async (added) => {
+        if (!added.length) return
+        if (request.role !== 'guest') await addToDefaultGroups(tx, t.id, request.userId)
+        await record(tx, { teamId: t.id, actorId: request.userId, kind: 'joined' })
+      })
+      if (request.channelId) await addToChannel(tx, request.channelId, [request.userId])
     })
     live.joined(t.id, req.params.userId)
     return reply.code(204).send()

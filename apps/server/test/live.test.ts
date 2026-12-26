@@ -27,7 +27,7 @@ it('tells the team the moment someone joins, and nobody else', async () => {
   const overheard: unknown[] = []
   strangerSocket!.onAny((event) => overheard.push(event))
 
-  const told = Promise.all([next(ownerSocket!, 'team:changed'), next(friendSocket!, 'teams:changed')])
+  const told = Promise.all([next(ownerSocket!, 'team:changed'), next(friendSocket!, 'you:changed')])
   await friend.as('POST', `/api/invites/${key}/accept`)
   expect((await told)[0]).toBe(team)
   await settle()
@@ -39,7 +39,7 @@ it('stops sending a team to someone who was removed', async () => {
   const team = await s.makeTeam(owner)
   await s.join(team, owner, friend)
   const socket = await connect(friend.cookie)
-  const removed = next(socket, 'teams:changed')
+  const removed = next(socket, 'you:changed')
   await owner.as('DELETE', `/api/teams/${team}/members/${friend.id}`)
   await removed
   await settle()

@@ -8,6 +8,13 @@
       "when": 1798282626555,
       "tag": "0000_accounts_and_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798285754778,
+      "tag": "0001_chat_and_work",
+      "breakpoints": true
     }
   ]
 }

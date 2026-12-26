@@ -4,28 +4,32 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { auth, configQuery, queries } from '../api.ts'
-import { Button, ErrorNote, Field, Loading, Logo, Thread } from '../ui.tsx'
+import plane from '../assets/plane.webp'
+import { Button, ErrorNote, Field, Loading, Logo } from '../ui.tsx'
 
 export function Split({ title, aside, children }: { title: string; aside: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-2">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-white lg:grid-cols-2 lg:grid-rows-1">
       <title>{`${title} | CollabTask`}</title>
+      <aside className="sky on-sky m-2.5 mb-0 flex h-40 flex-col justify-center overflow-hidden rounded-4xl max-lg:items-end lg:order-2 lg:m-2.5 lg:h-auto">
+        <img src={plane} alt="" width={1100} height={593} className="plane-in mr-6 w-52 lg:hidden" />
+        <div className="hidden h-full flex-col justify-center lg:flex">{aside}</div>
+      </aside>
       <main className="flex flex-col px-5 py-5 sm:px-10">
-        <Link to="/" className="self-start rounded-lg"><Logo /></Link>
-        <div className="my-auto w-full max-w-md py-10">
-          <h1 className="text-5xl">{title}</h1>
+        <Link to="/" className="self-start rounded-2xl max-lg:hidden"><Logo /></Link>
+        <div className="mx-auto my-auto w-full max-w-md py-6 lg:py-10">
+          <h1 className="text-5xl break-words">{title}</h1>
           <div className="mt-8 space-y-5">{children}</div>
         </div>
       </main>
-      <aside className="hidden flex-col justify-center overflow-hidden bg-pine text-white lg:flex">{aside}</aside>
     </div>
   )
 }
 const aside = (
-  <>
-    <p className="px-12 text-7xl leading-[0.9] font-bold tracking-tight [font-stretch:78%]">Your people. Their words. The work.</p>
-    <Thread className="mt-10 h-20 w-full" />
-  </>
+  <div className="relative flex h-full flex-col justify-between p-12">
+    <p className="text-[clamp(3rem,5.6vw,6rem)] leading-[0.88] font-[840] tracking-[-0.045em] [font-stretch:125%]">Get it off the ground.</p>
+    <img src={plane} alt="" width={1100} height={593} className="plane-in w-[min(36rem,90%)] self-center" />
+  </div>
 )
 
 const ERRORS: Record<string, string> = {
@@ -74,7 +78,7 @@ function Google({ next, page }: { next: string; page: string }) {
         </svg>
         Continue with Google
       </Button>
-      <p className="flex items-center gap-3 text-moss before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
+      <p className="flex items-center gap-3 text-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
     </>
   )
 }
@@ -96,11 +100,11 @@ export function SignIn() {
       <form onSubmit={form.onSubmit} className="space-y-5">
         <Field label="Email" name="email" type="email" autoComplete="email" required />
         <Field label="Password" name="password" type="password" autoComplete="current-password" required />
-        {config?.email && <Link to="/forgot" className="inline-block font-semibold underline underline-offset-4">Forgot your password?</Link>}
+        {config?.email && <Link to="/forgot" className="inline-block font-bold underline underline-offset-4">Forgot your password?</Link>}
         <ErrorNote>{form.error || (failure && (ERRORS[failure] ?? "Google sign-in didn't finish. Try again."))}</ErrorNote>
         <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Signing in…' : 'Sign in'}</Button>
       </form>
-      <p className="text-moss">New here? <Link to={`/sign-up${query}`} className="font-semibold text-pine underline underline-offset-4">Create your account</Link></p>
+      <p className="text-soft">New here? <Link to={`/sign-up${query}`} className="font-bold text-ink underline underline-offset-4">Create your account</Link></p>
     </Split>
   )
 }
@@ -125,7 +129,7 @@ export function SignUp() {
         <ErrorNote>{form.error || (failure && (ERRORS[failure] ?? "Google sign-in didn't finish. Try again."))}</ErrorNote>
         <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Creating your account…' : 'Create account'}</Button>
       </form>
-      <p className="text-moss">Already have an account? <Link to={`/sign-in${query}`} className="font-semibold text-pine underline underline-offset-4">Sign in</Link></p>
+      <p className="text-soft">Already have an account? <Link to={`/sign-in${query}`} className="font-bold text-ink underline underline-offset-4">Sign in</Link></p>
     </Split>
   )
 }
@@ -148,7 +152,7 @@ export function ForgotPassword() {
           <Button type="submit" disabled={form.busy} className="w-full">Email me a reset link</Button>
         </form>
       )}
-      <Link to="/sign-in" className="inline-block font-semibold underline underline-offset-4">Back to sign in</Link>
+      <Link to="/sign-in" className="inline-block font-bold underline underline-offset-4">Back to sign in</Link>
     </Split>
   )
 }
@@ -176,7 +180,7 @@ export function ResetPassword() {
       ) : (
         <>
           <ErrorNote>This reset link has expired or was already used.</ErrorNote>
-          <Link to="/forgot" className="inline-block font-semibold underline underline-offset-4">Get a new link</Link>
+          <Link to="/forgot" className="inline-block font-bold underline underline-offset-4">Get a new link</Link>
         </>
       )}
     </Split>

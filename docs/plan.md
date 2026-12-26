@@ -1,6 +1,6 @@
 # CollabTask 2.0 plan
 
-26 December 2026. Status: waiting for approval. Nothing has been built.
+26 December 2026. Status: phases 1 to 5 are built on the `v2` branch, in the approved "Get it off the ground" design. Still to do: password reset by email, dark mode, and phase 6 (going online).
 
 ## 1. What we are building
 
@@ -14,7 +14,7 @@ One web app where a team talks and tracks its work, with every feature written b
 - Two people on two devices see each other's messages and task moves without refreshing.
 - Every button does something.
 
-**Not in 2.0:** video calls, AI features, outside integrations, automated workflows, the desktop app. Video calls would come first afterwards.
+**Not in 2.0:** video calls, AI features, outside integrations, the desktop app. Video calls would come first afterwards.
 
 ## 2. How people use it
 
@@ -96,6 +96,7 @@ It appears in three places: on each task (All, Comments, History), on each proje
 - **Notifications:** mentions, assignments, replies, join requests, due dates
 - **Search** (Ctrl+K): messages, tasks, people, groups, limited to what you may see
 - **Time tracking:** timer or manual entry on a task
+- **Workflows:** simple rules, such as "when a task is done, tell the group"
 - **Reports:** completed work, sprint burndown, time by person and project. If there is no data, it says so
 
 ### Roles
@@ -111,38 +112,25 @@ It appears in three places: on each task (All, Comments, History), on each proje
 
 ## 4. Design
 
-**Idea: the thread.** A marigold line joins a message to the task it became. It is the one bold element. Everything around it stays quiet.
+**Idea: get it off the ground.** Every project is a balloon in the sky. It rises as its tasks get done, so progress is something you see before you read a number.
 
 | Colour | Hex | Use |
 |---|---|---|
-| Mist | `#EEF3F1` | Page background |
-| White | `#FFFFFF` | Messages, cards |
-| Pine | `#12372A` | Text and main buttons |
-| Moss | `#4C6B5F` | Secondary text |
-| Marigold | `#F5A800` | The thread, and unread marks. Never used for text on a light background |
-| Brick | `#B3261E` | Errors and overdue |
+| Ink | `#0A1230` | Text and main buttons |
+| Sky | `#1557EE` | Headers, links, charts |
+| Lime | `#C5F82A` | The next step, and things that are done |
+| Coral | `#FF5A36` | Unread, late, over the limit |
+| Brick | `#B42508` | Errors and overdue text |
+| Mist | Pale blue | Page background |
 
-- **Type:** Instrument Sans throughout. Condensed and heavy for headlines, normal width for reading.
-- **Dark mode** uses a deep pine background, designed separately and not just inverted.
-- **Motion** only answers something the person did: a sent message settles, a card lands, the thread draws itself. It switches off for people who prefer reduced motion.
+- **Type:** Archivo throughout. Wide and heavy for headlines, normal width for reading.
+- **Objects:** inflatable balloons, a paper plane and a tick, made from the project's own images.
+- **Motion** shows what changed: a balloon rises, a finished project takes off, a message becomes a card, a teammate's card glides across the board. It switches off for people who prefer reduced motion.
 
 ### Landing page
-```
-+----------------------------------------------------------+
-| CollabTask                       Sign in  Create account |
-|                                                          |
-|  Say it once.                                            |
-|  Then watch it get done.                                 |
-|                                                          |
-|  [ Type something your team needs to do...      ] [Send] |
-|                                                          |
-|  your message o~~~~~~~~ marigold ~~~~~~~~o  To do | Doing |
-+----------------------------------------------------------+
-```
-1. **Hero:** visitors type a message, watch it become a task and drag it to Done. It uses only their own words and stays in their browser.
-2. **Chat, board and history:** three sections, each showing the real interface.
-3. **Bring your people in:** how the QR invite works.
-4. **Create your account.**
+1. **Hero:** tick a task and its balloon rises. The plane crosses the sky as you scroll.
+2. **Chat, invites and board:** each can be tried on the page. What a visitor types stays in their browser.
+3. **Create your account.**
 
 No fake customer logos, reviews or user counts.
 
@@ -156,7 +144,7 @@ No fake customer logos, reviews or user counts.
 |      | Activity     | [ Write a message ]       |             |
 +------+--------------+---------------------------+-------------+
 ```
-On phones this becomes one panel at a time with a bottom bar: Home, Chat, Tasks, Activity.
+On phones this becomes one panel at a time with a bottom bar: Home, Chat, Projects, My tasks, More.
 
 ### UI libraries you mentioned
 
@@ -248,6 +236,7 @@ Each phase ends with something you can open and use.
 1. Home and notifications.
 2. Search.
 3. Time tracking and reports.
+4. Workflows.
 
 **Done when:** each report number matches a count taken directly from the database.
 
@@ -280,6 +269,17 @@ Each phase ends with something you can open and use.
 | Email service account | Phase 1 | No password reset or email verification. QR and link invites still work |
 | Hosting account | Phase 6 | QR codes don't work for people elsewhere |
 
+### Images and assets
+Whenever a screen needs an image, 3D object, illustration or photo that you could generate:
+
+1. **Claude asks in the chat** and says what the image is for and where it goes.
+2. **Claude gives the complete prompt in the chat**, ready to copy, with one prompt per image. It includes the subject, material, colours with hex codes, angle, light, framing, background, what to leave out, the size and the file name.
+3. **You generate it** in ChatGPT or another tool and send the original file back.
+4. **Claude fits it in:** cuts out the background if needed, makes the file smaller, places it, and checks it on desktop and phone.
+
+Work doesn't stop while an image is being made. A temporary version holds its place, and Claude lists which ones are still temporary.
+
+### Accounts and secrets
 You put the Google secret in a local settings file yourself. Please don't paste it into chat.
 
 **Hosting cost:** Render's free plan suits a demo, not daily use. The app sleeps after 15 quiet minutes and takes about a minute to wake, and the free database expires after 30 days. Daily use needs a paid plan.

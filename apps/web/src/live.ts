@@ -1,26 +1,70 @@
-import { useEffect } from 'react'
-import { io } from 'socket.io-client'
+import { useEffect, useSyncExternalStore } from 'react'
+import { io, type Socket } from 'socket.io-client'
 import { queries } from './api.ts'
+
+let socket: Socket | undefined
+const refresh = (...keys: unknown[][]) => keys.forEach((queryKey) => void queries.invalidateQueries({ queryKey }))
+
+/** A tiny shared value that any part of the page can watch. */
+export function store<T>(value: T) {
+  const watching = new Set<() => void>()
+  const get = () => value
+  const subscribe = (tell: () => void) => { watching.add(tell); return () => void watching.delete(tell) }
+  return {
+    get,
+    set: (next: T) => { value = next; watching.forEach((tell) => tell()) },
+    use: () => useSyncExternalStore(subscribe, get),
+  }
+}
+
+export const connected = store(true)
+const typing = store<{ channelId: string; userId: string; until: number }[]>([])
+export const useTyping = (channelId: string) => typing.use().filter((t) => t.channelId === channelId).map((t) => t.userId)
+
+let lastTyped = 0
+export function sayTyping(channelId: string) {
+  if (Date.now() - lastTyped < 2000) return
+  lastTyped = Date.now()
+  socket?.volatile.emit('typing', channelId)
+}
 
 /** Keeps this page in step with everyone else while you're signed in. */
 export function useLive(userId: string | undefined) {
   useEffect(() => {
     if (!userId) return
-    const socket = io({ transports: ['websocket'] })
-    let retry: ReturnType<typeof setTimeout>
+    const s = (socket = io({ transports: ['websocket'] }))
+    let retry: ReturnType<typeof setTimeout>, slow: ReturnType<typeof setTimeout>
     // Anything could have changed while we were disconnected.
-    socket.on('connect', () => void queries.invalidateQueries())
-    socket.on('connect_error', () => {
+    s.on('connect', () => { clearTimeout(slow); connected.set(true); refresh([]) })
+    s.on('disconnect', () => { slow = setTimeout(() => connected.set(false), 2000) })
+    s.on('connect_error', () => {
+      connected.set(false)
       // Lost connections retry by themselves. A refused one needs asking again.
-      if (!socket.active) retry = setTimeout(() => socket.connect(), 5000)
+      if (!s.active) retry = setTimeout(() => s.connect(), 5000)
     })
-    socket.on('teams:changed', () => void queries.invalidateQueries({ queryKey: ['teams'] }))
-    socket.on('team:changed', (id: string) => {
-      for (const queryKey of [['teams'], ['team', id], ['invites', id]]) void queries.invalidateQueries({ queryKey })
+    s.on('you:changed', () => refresh([]))
+    s.on('presence', (team: string) => refresh(['team', team]))
+    s.on('notices:changed', () => refresh(['notices'], ['channels']))
+    s.on('team:changed', (team: string) => refresh(['teams'], ...['team', 'invites', 'channels', 'projects', 'activity', 'notices'].map((key) => [key, team])))
+    s.on('channel:changed', (id: string) => {
+      refresh(['channels'], ['channel', id], ['messages', id], ['pins', id], ['thread'])
+    })
+    s.on('project:changed', (id: string) => {
+      refresh(['project', id], ['tasks', id], ...['projects', 'task', 'my-tasks', 'activity', 'burndown', 'time', 'timer', 'report', 'rules', 'messages', 'thread'].map((key) => [key]))
+    })
+    s.on('typing', ({ channelId, userId }: { channelId: string; userId: string }) => {
+      const now = Date.now()
+      typing.set([...typing.get().filter((t) => t.until > now && !(t.channelId === channelId && t.userId === userId)), { channelId, userId, until: now + 4000 }])
+      setTimeout(() => typing.set(typing.get().filter((t) => t.until > Date.now())), 4100)
     })
     return () => {
       clearTimeout(retry)
-      socket.close()
+      clearTimeout(slow)
+      s.close()
     }
   }, [userId])
+}
+/** Their message arrived, so they have stopped typing. */
+export const stoppedTyping = (channelId: string, userId: string) => {
+  if (typing.get().some((t) => t.channelId === channelId && t.userId === userId)) typing.set(typing.get().filter((t) => !(t.channelId === channelId && t.userId === userId)))
 }

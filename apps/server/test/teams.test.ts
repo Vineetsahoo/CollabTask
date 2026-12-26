@@ -17,7 +17,7 @@ async function fullTeam() {
 it('makes the creator the owner', async () => {
   const owner = await s.person('Asha')
   const team = await s.makeTeam(owner, '  Night Owls ')
-  expect((await owner.as('GET', '/api/teams')).body).toEqual([{ id: team, name: 'Night Owls', color: '#1F6F54', role: 'owner' }])
+  expect((await owner.as('GET', '/api/teams')).body).toEqual([{ id: team, name: 'Night Owls', color: '#c5f82a', role: 'owner' }])
 })
 
 it('hides a team completely from people outside it', async () => {

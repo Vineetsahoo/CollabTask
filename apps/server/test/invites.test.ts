@@ -32,7 +32,8 @@ it('shows who invited you before you sign in, and nothing private', async () => 
   const { owner, team } = await setup()
   const { key } = await s.makeInvite(owner, team)
   expect((await s.call('GET', `/api/invites/${key}`)).body).toEqual({
-    teamName: 'Night Owls', teamColor: '#1F6F54', inviterName: 'Asha', needsApproval: false, status: 'active',
+    channelName: null,
+    teamName: 'Night Owls', teamColor: '#c5f82a', inviterName: 'Asha', needsApproval: false, status: 'active',
   })
   expect((await s.call('POST', `/api/invites/${key}/accept`)).status).toBe(401)
 })
@@ -42,7 +43,7 @@ it('joins by link or by code, typed any way', async () => {
   const { code } = await s.makeInvite(owner, team)
   expect(code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/)
   const typed = `${code.slice(0, 4).toLowerCase()}-${code.slice(4)}`
-  expect((await accept(friend, typed)).body).toEqual({ result: 'joined', teamId: team })
+  expect((await accept(friend, typed)).body).toEqual({ result: 'joined', teamId: team, channelId: null })
   expect((await accept(friend, code)).body.result).toBe('already-member')
   expect((await owner.as('GET', `/api/teams/${team}/invites`)).body[0].uses).toBe(1)
 })

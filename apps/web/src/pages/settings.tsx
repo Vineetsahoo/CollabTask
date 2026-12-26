@@ -4,8 +4,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, auth, queries, teamsQuery } from '../api.ts'
-import { Button, ConfirmButton, ErrorNote, Field } from '../ui.tsx'
-import { ColorPicker, useTeam } from './team.tsx'
+import { Button, ConfirmButton, ErrorNote, Field, Page } from '../ui.tsx'
+import { useTeam } from '../state.ts'
+import { ColorPicker } from './team.tsx'
 
 export function Settings() {
   const team = useTeam()
@@ -32,29 +33,30 @@ export function Settings() {
   })
 
   return (
-    <div className="max-w-xl">
-      <h1 className="text-5xl">Settings</h1>
+    <Page title="Team settings">
+      <div className="max-w-2xl rounded-3xl bg-white p-5 sm:p-7">
       {admin && (
         <>
-          <form className="mt-8 space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate({ name, color }) }}>
+          <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate({ name, color }) }}>
             <Field label="Team name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
             <ColorPicker value={color} onChange={(c: (typeof TEAM_COLORS)[number]) => setColor(c)} />
             <ErrorNote>{save.error?.message}</ErrorNote>
             <Button type="submit" disabled={save.isPending || (name === team.name && color === team.color)}>Save changes</Button>
           </form>
           <label className="mt-10 flex min-h-11 items-start gap-3 border-t border-line pt-6">
-            <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-pine" checked={team.membersCanInvite} disabled={save.isPending} onChange={(e) => save.mutate({ membersCanInvite: e.target.checked })} />
-            <span><span className="font-semibold">Members can invite people</span><br /><span className="text-moss">Owners and admins always can. Guests never can. Turning this off also stops invites members already made.</span></span>
+            <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-sky" checked={team.membersCanInvite} disabled={save.isPending} onChange={(e) => save.mutate({ membersCanInvite: e.target.checked })} />
+            <span><span className="font-bold">Members can invite people</span><br /><span className="text-soft">Owners and admins always can. Guests never can. Turning this off also stops invites members already made.</span></span>
           </label>
         </>
       )}
-      <div className="mt-8 border-t border-line pt-6">
+      <div className="mt-8 border-line pt-6 not-first:border-t first:mt-0 first:pt-0">
         {team.role === 'owner' ? (
           <ConfirmButton look="danger" title={`Delete ${team.name}?`} detail={`This removes the team and everything in it for all ${team.members.length} ${team.members.length === 1 ? 'person' : 'people'}. It can't be undone.`} action="Delete team" onConfirm={() => leave.mutate(`/teams/${team.id}`)}>Delete team</ConfirmButton>
         ) : (
           <ConfirmButton look="danger" title={`Leave ${team.name}?`} detail="You'll need a new invite to come back. Invites you made stop working." action="Leave team" onConfirm={() => leave.mutate(`/teams/${team.id}/members/${me}`)}>Leave team</ConfirmButton>
         )}
       </div>
-    </div>
+      </div>
+    </Page>
   )
 }
