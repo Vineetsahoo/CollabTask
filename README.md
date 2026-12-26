@@ -6,7 +6,7 @@
     <img alt="Node.js 24 or later" src="https://img.shields.io/badge/Node.js-24%2B-0a1230">
     <img alt="React 19" src="https://img.shields.io/badge/React-19-0a1230">
     <img alt="PostgreSQL 17" src="https://img.shields.io/badge/PostgreSQL-17-0a1230">
-    <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-c5f82a">
+    <a href="LICENSE.md"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-c5f82a"></a>
   </p>
   <p>
     <a href="https://collab-task-two.vercel.app">Live site</a> |
@@ -152,4 +152,4 @@ npm run test:e2e   # two people in two browsers, with calls and recordings
 
 ## Licence
 
-MIT
+[MIT](LICENSE.md)

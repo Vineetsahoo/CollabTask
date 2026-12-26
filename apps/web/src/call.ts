@@ -96,7 +96,6 @@ const refusal = (error: unknown, what: string) => {
 export async function joinCall(channel: { channelId: string; teamId: string; name: string }) {
   if (call.get()?.channelId === channel.channelId) return
   if (!canCall()) return void toast('Calls need a secure address that starts with https, and an up-to-date browser.')
-  if (!socket?.connected) return void toast("You're offline. Try again in a moment.")
   if (call.get()) leaveCall()
   call.set({ ...channel, status: 'joining', muted: false, showing: null, mine: null, peers: [] })
   try {
@@ -104,7 +103,10 @@ export async function joinCall(channel: { channelId: string; teamId: string; nam
     // You may have hung up while the browser was asking.
     if (call.get()?.channelId !== channel.channelId) return sound.getTracks().forEach((t) => t.stop())
     mic = sound.getAudioTracks()[0]
-    await enter(channel.channelId)
+    if (socket?.connected) return await enter(channel.channelId)
+    // The page has only just opened, or lost its connection. wireCalls joins as soon as it is there.
+    const waiting = mic
+    setTimeout(() => { if (mic === waiting && !socket?.connected) { leaveCall(); toast("You're offline. Try again in a moment.") } }, 15_000)
   } catch (error) {
     leaveCall()
     toast(refusal(error, 'microphone') ?? ((error as Error).message.includes('timed out') ? "The call didn't start. Check your connection, then try again." : (error as Error).message))
@@ -140,7 +142,8 @@ export function wireCalls(s: Socket, onRing: (from: { channelId: string; teamId:
   socket = s
   s.on('connect', () => {
     const c = call.get()
-    if (!c) return
+    // Without a microphone yet, joinCall is still asking for it, and joins by itself.
+    if (!c || !mic) return
     // A new connection is a new seat, so everyone is met again.
     for (const id of [...lines.keys()]) drop(id)
     change({ status: 'joining' })

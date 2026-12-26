@@ -38,6 +38,8 @@ test('a call, a recording, and the way back in', async ({ browser }) => {
   const invite = await asha.as('POST', `/teams/${team}/invites`, {})
   await ravi.as('POST', `/invites/${invite.url.split('/').at(-1)}/accept`)
   const group = (await asha.as('GET', `/teams/${team}/channels`))[0].id
+  // Her live connection is slow, as it is online, so she presses Call before it is there.
+  await asha.page.route('**/api/live-ticket', async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue() })
   await asha.page.goto(`/t/${team}/chat/${group}`)
   await ravi.page.goto(`/t/${team}/chat/${group}`)
 
