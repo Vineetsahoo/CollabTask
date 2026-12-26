@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { alertsBlocked, alertsOn, canAlert, turnOffAlerts, turnOnAlerts } from '../alerts.ts'
-import { api, auth, configQuery, meQuery, queries } from '../api.ts'
+import { api, type ApiError, auth, configQuery, meQuery, queries } from '../api.ts'
 import { localDay } from '../format.ts'
 import { Button, Dialog, ErrorNote, Failed, Field, INPUT, LegalLinks, Loading, Logo, useAct } from '../ui.tsx'
 import { dayAndTime, momentHere } from '../when.tsx'
@@ -74,6 +74,7 @@ export function Account() {
           <Box title="Status" about="Shown next to your name."><StatusForm key={JSON.stringify(me.data.status)} status={me.data.status} /></Box>
           <Alerts me={me.data} />
           <Password user={session.data.user} />
+          <Recovery me={me.data} email={session.data.user.email} />
           <Box title="Your data" about="Your messages, tasks, comments, time and details, in one file. Files you uploaded are listed by name. Open them in the app to save them.">
             <a href="/api/me/data" download className="press inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 font-bold ring-1 ring-line ring-inset hover:bg-mist"><Download aria-hidden className="size-5" />Download my data</a>
           </Box>
@@ -147,6 +148,44 @@ function Password({ user }: { user: { name: string; email: string } }) {
         <ErrorNote>{form.error}</ErrorNote>
         <Button type="submit" disabled={form.busy}>Change password</Button>
       </form>
+    </Box>
+  )
+}
+
+function Recovery({ me, email }: { me: Me; email: string }) {
+  const [code, setCode] = useState('')
+  const form = useSubmit(async ({ password }) => {
+    try {
+      setCode((await api<{ code: string }>('POST', '/me/recovery', { password })).code)
+      void changed()
+      return { error: null }
+    } catch (error) { return { error: { status: (error as ApiError).status, message: (error as Error).message } } }
+  })
+  const saveFile = () => {
+    const url = URL.createObjectURL(new Blob([`CollabTask recovery code\n\nAddress: ${location.origin}/recover\nEmail: ${email}\nCode: ${code}\n\nIt works once. Keep it somewhere only you can reach.\n`], { type: 'text/plain' }))
+    Object.assign(document.createElement('a'), { href: url, download: 'collabtask-recovery-code.txt' }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return (
+    <Box title="Recovery code" about="The only way back in if you forget your password. Keep it on paper or in a password manager, not in CollabTask.">
+      {code ? (
+        <div className="space-y-4">
+          <p className="rounded-2xl bg-lime-soft px-5 py-4 text-center text-xl font-extrabold tracking-wide break-words select-all sm:text-2xl">{code}</p>
+          <p className="font-semibold">Save it now. It isn't shown again.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void navigator.clipboard?.writeText(code).then(() => toast('Copied.'), () => toast('Select the code and copy it yourself.'))}>Copy</Button>
+            <Button look="quiet" onClick={saveFile}><Download aria-hidden className="size-5" />Save as a file</Button>
+            <Button look="bare" onClick={() => setCode('')}>I've saved it</Button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={form.onSubmit} className="space-y-5">
+          <p>{me.recoveryMadeAt ? `You made one on ${new Date(me.recoveryMadeAt).toLocaleDateString('en-GB', { dateStyle: 'long' })}. A new one replaces it.` : "You don't have one yet."}</p>
+          <Field label="Confirm your password" name="password" type="password" autoComplete="current-password" required />
+          <ErrorNote>{form.error}</ErrorNote>
+          <Button type="submit" disabled={form.busy}>{me.recoveryMadeAt ? 'Make a new code' : 'Make my code'}</Button>
+        </form>
+      )}
     </Box>
   )
 }

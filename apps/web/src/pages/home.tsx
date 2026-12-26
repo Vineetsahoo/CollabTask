@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { activityQuery, auth, awayQuery, channelsQuery, noticesQuery, projectsQuery, savedQuery, timeQuery } from '../api.ts'
+import { activityQuery, auth, awayQuery, channelsQuery, meQuery, noticesQuery, projectsQuery, savedQuery, timeQuery } from '../api.ts'
 import { addDays, localDay, plural, weekdayOf, when } from '../format.ts'
 import { newTask, useTeam } from '../state.ts'
 import { Sentence, TaskLine } from '../task.tsx'
@@ -72,6 +72,7 @@ export function Home() {
 
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-[1.35fr_1fr]">
         <div className="grid min-w-0 gap-3">
+          <NoWayBack />
           <Returned />
           <GettingStarted projects={all.length} />
           <section aria-labelledby="yours" className="rounded-3xl bg-white p-4 sm:p-5">
@@ -85,6 +86,13 @@ export function Home() {
       {starting && <NewProject team={team} onClose={() => setStarting(false)} />}
     </div>
   )
+}
+
+/** Without a saved code, a forgotten password means a lost account. */
+function NoWayBack() {
+  const me = useQuery(meQuery).data
+  if (!me || me.recoveryMadeAt) return null
+  return <section aria-label="Recovery code" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white p-4 pl-6 sm:p-5 sm:pl-7"><p className="min-w-0 flex-1 basis-60"><strong className="block text-lg">Save a recovery code</strong><span className="text-soft">It's the only way back in if you forget your password.</span></p><ButtonLink look="quiet" to="/account">Get my code</ButtonLink></section>
 }
 
 /** The first steps for a new team. Goes away for good once they are done. */

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { AppConfig } from '@collabtask/shared'
@@ -14,6 +15,7 @@ import type { Database } from './db.ts'
 import type { Env } from './env.ts'
 import { insightRoutes } from './insight.ts'
 import { inviteRoutes } from './invites.ts'
+import { createCalls } from './calls.ts'
 import { chatRoutes } from './chat.ts'
 import { fileRoutes } from './files.ts'
 import { formRoutes } from './forms.ts'
@@ -23,6 +25,7 @@ import { createLive } from './live.ts'
 import { meRoutes } from './me.ts'
 import { planRoutes } from './planning.ts'
 import { projectRoutes } from './projects.ts'
+import { recoveryRoutes } from './recovery.ts'
 import { taskRoutes } from './tasks.ts'
 import { talkRoutes } from './talk.ts'
 import { teamRoutes } from './teams.ts'
@@ -62,6 +65,7 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
         defaultSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
+        mediaSrc: ["'self'", 'blob:'],
         fontSrc: ["'self'", 'data:'],
         frameAncestors: ["'none'"],
         // On plain http (your own network) this would break every file the page loads.
@@ -80,6 +84,15 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
     console.error(error)
     return reply.code(500).send({ message: 'Something went wrong on our side. Try again.' })
   })
+
+  if (env.PROXY_SECRET) {
+    const secret = Buffer.from(env.PROXY_SECRET)
+    // Without this, someone could skip the site in front and claim any address, and so avoid the limits on guessing.
+    app.addHook('onRequest', async (req) => {
+      const sent = Buffer.from(String(req.headers['x-proxy-secret'] ?? ''))
+      if (req.url !== '/api/health' && (sent.length !== secret.length || !timingSafeEqual(sent, secret))) throw new HttpError(403, `Open CollabTask at ${env.PUBLIC_URL}`)
+    })
+  }
 
   app.decorateRequest('userId', '')
   app.addHook('preHandler', async (req) => {
@@ -119,17 +132,22 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
     operator: env.OPERATOR_NAME ?? null,
     contact: env.CONTACT_EMAIL ?? null,
     pushKey: alerts.publicKey,
+    liveUrl: env.LIVE_URL ?? null,
   }))
   app.get('/api/health', { config: { public: true } }, () => ({ ok: true }))
-  teamRoutes(app, db, live)
+  // For the live connection, which may go to another address where the sign-in cookie isn't sent.
+  app.post('/api/live-ticket', async (req) => ({ ticket: live.ticket(req.userId) }))
+  const calls = createCalls(db, live, env)
+  teamRoutes(app, db, live, calls)
   inviteRoutes(app, db, live, env.PUBLIC_URL)
-  chatRoutes(app, db, live)
+  chatRoutes(app, db, live, calls)
   fileRoutes(app, db, live)
   historyRoutes(app, db, live)
   projectRoutes(app, db, live)
   taskRoutes(app, db, live)
   insightRoutes(app, db, live)
   meRoutes(app, db, live)
+  recoveryRoutes(app, db, live)
   alertRoutes(app, db, alerts)
   talkRoutes(app, db, live)
   togetherRoutes(app, db, live)

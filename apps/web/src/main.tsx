@@ -2,18 +2,27 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
-import { Toaster, useSonner } from 'sonner'
+import { Toaster, toast, useSonner } from 'sonner'
 import { auth, queries } from './api.ts'
+import { joinCall, wireCalls } from './call.ts'
+import { CallBar, CallSound } from './callbar.tsx'
 import { useLive } from './live.ts'
-import { SignIn, SignUp } from './pages/account.tsx'
+import { Recover, SignIn, SignUp } from './pages/account.tsx'
 import { NotFound, PageError } from './pages/oops.tsx'
 import { Landing } from './pages/landing.tsx'
 import { EnterCode, Join } from './pages/join.tsx'
 import { Loading } from './ui.tsx'
 import './styles.css'
 
+const ring = (from: { channelId: string; teamId: string; name: string }) => void toast(`${from.name} is calling you`, {
+  duration: 30_000,
+  action: { label: 'Join', onClick: () => void router.navigate(`/t/${from.teamId}/chat/${from.channelId}`).then(() => joinCall(from)) },
+})
+const onSocket = (s: Parameters<typeof wireCalls>[0]) => wireCalls(s, ring)
+
 function Root() {
-  useLive(auth.useSession().data?.user.id)
+  useLive(auth.useSession().data?.user.id, onSocket)
+  const inTeam = useLocation().pathname.startsWith('/t/')
   const toasts = useRef<HTMLDivElement>(null)
   const newest = useSonner().toasts[0]?.id
   // Shown again each time, which puts it above a window that opened in the meantime.
@@ -23,7 +32,9 @@ function Root() {
   }, [newest])
   return (
     <>
+      {!inTeam && <CallBar />}
       <Outlet />
+      <CallSound />
       <div ref={toasts} popover="manual" className="toasts"><Toaster position="bottom-right" offset={{ bottom: 96, right: 24 }} mobileOffset={{ bottom: 84 }} toastOptions={{ style: { fontFamily: 'inherit', fontSize: '1rem', background: '#0a1230', color: '#fff', border: 0 } }} /></div>
     </>
   )
@@ -46,6 +57,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Landing /> },
       { path: '/sign-in', element: <SignIn /> },
       { path: '/sign-up', element: <SignUp /> },
+      { path: '/recover', element: <Recover /> },
       { path: '/privacy', lazy: async () => ({ Component: (await import('./pages/legal.tsx')).Privacy }) },
       { path: '/cookies', lazy: async () => ({ Component: (await import('./pages/legal.tsx')).Cookies }) },
       { path: '/terms', lazy: async () => ({ Component: (await import('./pages/legal.tsx')).Terms }) },

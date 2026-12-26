@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { statusOf } from './alerts.ts'
 import { canInvite, HttpError, isAdmin, requireAdmin, requireMember } from './access.ts'
+import type { Calls } from './calls.ts'
 import type { Database } from './db.ts'
 import type { Live } from './live.ts'
 import { channel, channelMember, joinRequest, project, projectGuest, task, team, teamMember, user } from './schema.ts'
@@ -12,7 +13,7 @@ import { record } from './history.ts'
 type TeamParams = { Params: { teamId: string } }
 type PersonParams = { Params: { teamId: string; userId: string } }
 
-export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
+export function teamRoutes(app: FastifyInstance, db: Database, live: Live, calls: Calls) {
   app.get('/api/teams', async (req): Promise<TeamSummary[]> =>
     db
       .select({ id: team.id, name: team.name, color: team.color, role: teamMember.role })
@@ -80,6 +81,7 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
     if (role !== 'owner') throw new HttpError(403, 'Only the owner can delete the team.')
     await db.delete(team).where(eq(team.id, t.id))
     live.teamDeleted(t.id)
+    await calls.recheck()
     return reply.code(204).send()
   })
 
@@ -120,6 +122,7 @@ export function teamRoutes(app: FastifyInstance, db: Database, live: Live) {
         : new HttpError(404, "That person isn't in the team, or is its owner.")
     }
     live.left(t.id, req.params.userId)
+    await calls.recheck()
     return reply.code(204).send()
   })
 

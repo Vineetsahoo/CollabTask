@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { Server as HttpServer } from 'node:http'
 import { fromNodeHeaders } from 'better-auth/node'
 import { and, eq, inArray, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
@@ -37,6 +38,7 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
   })
   // shortcut: online status lives in this one process, use a shared store before running several.
   const online = new Map<string, number>()
+  const tickets = new Map<string, { userId: string; until: number }>()
   const toPeople = (userIds: string[]) => io.to(userIds.map(userRoom))
 
   const channelPeople = async (id: string) =>
@@ -78,8 +80,21 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
   const cameBack = (userId: string) => db.update(user).set({ awayFrom: sql`${user.lastSeenAt}`, lastSeenAt: new Date() })
     .where(and(eq(user.id, userId), lt(user.lastSeenAt, new Date(Date.now() - 4 * 3_600_000))))
 
+  /** Works once, and only for a few seconds. */
+  const redeem = (ticket: unknown) => {
+    const found = tickets.get(String(ticket))
+    tickets.delete(String(ticket))
+    return found && found.until > Date.now() ? found.userId : undefined
+  }
+
   return {
     io,
+    ticket(userId: string) {
+      for (const [key, t] of tickets) if (t.until < Date.now()) tickets.delete(key)
+      const ticket = randomBytes(32).toString('base64url')
+      tickets.set(ticket, { userId, until: Date.now() + 30_000 })
+      return ticket
+    },
     isOnline: (userId: string) => online.has(userId),
     onlineNow: () => [...online.keys()],
 
@@ -97,11 +112,12 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
     start(auth: Auth) {
       io.use(async (socket, next) => {
         try {
-          const session = await auth.api.getSession({ headers: fromNodeHeaders(socket.request.headers) })
-          if (!session) return next(new Error('Please sign in.'))
-          socket.data.userId = session.user.id
-          await socket.join(userRoom(session.user.id))
-          const teams = await db.select({ id: teamMember.teamId }).from(teamMember).where(eq(teamMember.userId, session.user.id))
+          const { ticket } = socket.handshake.auth
+          const userId = ticket ? redeem(ticket) : (await auth.api.getSession({ headers: fromNodeHeaders(socket.request.headers) }))?.user.id
+          if (!userId) return next(new Error('Please sign in.'))
+          socket.data.userId = userId
+          await socket.join(userRoom(userId))
+          const teams = await db.select({ id: teamMember.teamId }).from(teamMember).where(eq(teamMember.userId, userId))
           await socket.join(teams.map((t) => teamRoom(t.id)))
           next()
         } catch (error) {

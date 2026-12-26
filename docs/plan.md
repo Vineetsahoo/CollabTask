@@ -1,6 +1,6 @@
 # CollabTask 2.0 plan
 
-26 December 2026. Status: phases 1 to 8 are built and tested on the `v2` branch, in the approved "Get it off the ground" design. Next: phase 9 (your phone test, then going online). Phase 10 (clips and calls) waits for that.
+26 December 2026. Status: phases 1 to 8 and 10 are built and tested on the `v2` branch, in the approved "Get it off the ground" design. Phase 9 (going online on Vercel, Render and Neon, all on free plans) is under way.
 
 ## 1. What we are building
 
@@ -14,7 +14,7 @@ One web app where a team talks and tracks its work, with every feature written b
 - Two people on two devices see each other's messages and task moves without refreshing.
 - Every button does something.
 
-**Not in 2.0:** AI features, outside integrations, the desktop app. Google sign-in and password reset by email are left out for now, at your request. Calls come last, after the app is online.
+**Not in 2.0:** AI features, outside integrations, the desktop app. Google sign-in and password reset by email are left out for now, at your request.
 
 ## 2. How people use it
 
@@ -106,7 +106,7 @@ It appears in three places: on each task (All, Comments, History), on each proje
 - The server checks the same rules as the screen, at sign-up and when changing a password.
 - **Organisation** is optional, and can be changed later.
 - **Your account** page: change name, organisation, password and status, set quiet hours and alerts, download your data, delete your account.
-- **No reset by email.** Someone who forgets their password can't get back in for now. The sign-in page says so.
+- **Recovery code.** Each person can save a code that lets them back in once if they forget their password. There is no reset by email: Render's free plan blocks sending mail.
 
 ### Policies
 - **Privacy policy, cookie policy and terms** are on every public page and at sign-up. The server keeps the date and version each person accepted.
@@ -114,7 +114,7 @@ It appears in three places: on each task (All, Comments, History), on each proje
 - They need your name and a contact address before going online, and a lawyer should read them.
 
 ### New features (built)
-We wrote each one ourselves; the other apps are only where the idea comes from. **Voice and screen clips** and **Calls** are the only two left, in phase 10.
+We wrote each one ourselves; the other apps are only where the idea comes from.
 
 #### Our own ideas
 | Feature | What it does |
@@ -129,7 +129,7 @@ We wrote each one ourselves; the other apps are only where the idea comes from. 
 | Send later | Slack, Teams | Pick a time. Edit or cancel it before it goes |
 | Save and remind me | Slack | Save any message, with an optional reminder. Saved items sit on Home |
 | Polls | Teams, WhatsApp | Ask in any group and see votes live. The winning answer can become a Decision |
-| Voice and screen clips | Slack | Record a short clip in the message box and play it in chat |
+| Voice and screen clips | Slack | Record up to 5 minutes of voice or 1 minute of screen in the message box, and play it in chat |
 | Status and quiet hours | Slack, Teams | "In class until 3", and no alerts during hours you choose |
 | Mute and alert choices | Slack, Discord | For each group: everything, mentions only, or nothing |
 | Phone and desktop alerts | Slack, Teams | Alerts when the app is closed, for people who allow them |
@@ -156,7 +156,7 @@ We wrote each one ourselves; the other apps are only where the idea comes from. 
 | Automatic check-ins | Basecamp | Ask "What did you finish today?" on a schedule. Answers collect in one place |
 | Hill chart | Basecamp | People drag work over a hill: still working it out, or just finishing. Ours uses balloons over a hill |
 | Events | Teams, Discord | Date, place and who is coming, posted in the group |
-| Calls | Slack huddles, Teams, Discord | Voice first, then video and screen sharing, started from any group |
+| Calls | Slack huddles, Teams, Discord | Voice, camera and screen sharing for up to 6 people, started from any group or direct message |
 
 #### Added after looking at what people complain about
 The most common complaint in Slack reviews is too many notifications, so these go further than the first plan:
@@ -168,8 +168,8 @@ The most common complaint in Slack reviews is too many notifications, so these g
 **Checks these need**
 - Forms are open to strangers, so they have spam limits and never show team data.
 - Forwarding, saved messages, decisions and the "away" page follow the same permission rules as chat. Moving something out of a private place asks first.
-- Clips are larger than today's 5 MB file limit, so they need separate file storage.
-- Calls need a relay server for people on strict networks. It may cost money, so we agree on that first.
+- Clips are recorded small enough for the 5 MB file limit, so they need no separate storage.
+- Calls go straight between browsers, which is free. Some mobile and office networks block that, and then a call needs a relay server. The settings for one are there, but none is set up.
 
 ### Roles
 
@@ -351,14 +351,14 @@ Each phase ends with something you can open and use.
 1. You test on a real phone, including dragging cards by touch.
 2. Fill in your name and contact address, and have the policies checked.
 3. Security review of the finished app: can one team reach another's data?
-4. Put it online, with your approval. Then try alerts on a phone.
-5. Optional, later: Google sign-in, password reset by email, dark mode.
+4. Put it online: the pages on Vercel, the server on Render, the database on Neon. Then try alerts and a call on phones.
+5. Optional, later: Google sign-in, password reset by email.
 
 **Done when:** someone on a different network scans your QR code and joins.
 
-### Phase 10: Clips and calls
-1. Separate file storage, then voice and screen clips.
-2. Voice calls in a group.
+### Phase 10: Clips and calls (done)
+1. Voice and screen clips.
+2. Voice calls in a group or direct message.
 3. Video and screen sharing.
 
 **Done when:** two people on different networks talk and share a screen.
@@ -376,8 +376,8 @@ Each phase ends with something you can open and use.
 | A test on a real phone | Phase 9 | Touch is only tested in a phone-sized browser |
 | Your name (or organisation) and a contact address, in `.env` | Phase 9 | The policies show a warning that the app isn't ready for the public |
 | Someone qualified to read the policies | Phase 9 | They are a careful draft, not legal advice |
-| Hosting account | Phase 9 | QR codes don't work for people elsewhere |
-| File storage and a call relay server (may cost money) | Phase 10 | No clips or calls |
+| A free Neon database, and its address in Render's settings | Phase 9 | The server can't start online |
+| A call relay server (may cost money) | Optional | Calls fail between some mobile and office networks |
 | Google keys, email service | When you want them | No Google button, no password reset by email |
 
 ### Images and assets
@@ -393,7 +393,7 @@ Work doesn't stop while an image is being made. A temporary version holds its pl
 ### Accounts and secrets
 You put any key or secret in the local `.env` file yourself. Please don't paste it into chat.
 
-**Hosting cost:** Render's free plan suits a demo, not daily use. The app sleeps after 15 quiet minutes and takes about a minute to wake, and the free database expires after 30 days. Daily use needs a paid plan.
+**Hosting cost:** nothing, within limits. The server sleeps after 15 quiet minutes and takes about a minute to wake, and scheduled messages wait until then. Neon's free database holds 1 GB and doesn't expire. Daily use by a team needs Render's paid plan.
 
 ## 8. Skills
 

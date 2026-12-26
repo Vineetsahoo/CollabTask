@@ -120,7 +120,7 @@ describe('requests', () => {
   it('needs a session for everything that is not public', async () => {
     expect((await s.call('GET', '/api/teams')).status).toBe(401)
     expect((await s.call('POST', '/api/teams', { body: { name: 'x', color: '#c5f82a' } })).status).toBe(401)
-    expect((await s.call('GET', '/api/config')).body).toEqual({ localOnly: true, operator: null, contact: null, pushKey: expect.any(String) })
+    expect((await s.call('GET', '/api/config')).body).toEqual({ localOnly: true, liveUrl: null, operator: null, contact: null, pushKey: expect.any(String) })
   })
 
   it('refuses changes sent from another site', async () => {
@@ -144,4 +144,47 @@ it.each([0, 1])('limits repeated guesses, with %i proxies in front', async (hops
   expect(statuses[0]).toBe(404)
   expect(statuses.at(-1)).toBe(429)
   expect(signIns.at(-1)).toBe(429)
+})
+
+describe('getting back in without a password', () => {
+  const NEW = 'a completely new password'
+  const recover = (body: object) => s.call('POST', '/api/recover', { body })
+  it('works once with the saved code, and signs every device out', async () => {
+    const ana = await s.person('Ana')
+    expect((await ana.as('GET', '/api/me')).body.recoveryMadeAt).toBeNull()
+    expect((await ana.as('POST', '/api/me/recovery', { password: 'not-the-password' })).status).toBe(403)
+    const old = (await ana.as('POST', '/api/me/recovery', { password: ana.password })).body.code
+    const { code } = (await ana.as('POST', '/api/me/recovery', { password: ana.password })).body
+    expect(code).toMatch(/^([2-9A-Z]{5}-){4}[2-9A-Z]{5}$/)
+    expect((await ana.as('GET', '/api/me')).body.recoveryMadeAt).toEqual(expect.any(String))
+    const { rows } = await s.db.execute<{ hash: string }>(`select hash from recovery where user_id = '${ana.id}'`)
+    expect(rows[0]!.hash).not.toContain(code)
+
+    expect((await recover({ email: ana.email, code: old, password: NEW })).status).toBe(400)
+    expect((await recover({ email: ana.email, code, password: 'short' })).body.message).toMatch(/at least 15/)
+    // Typed back from paper: small letters, and spaces for the dashes.
+    expect((await recover({ email: ana.email.toUpperCase(), code: code.toLowerCase().replaceAll('-', ' '), password: NEW })).status).toBe(204)
+    expect((await ana.as('GET', '/api/teams')).status).toBe(401)
+    expect((await s.call('POST', '/api/auth/sign-in/email', { body: { email: ana.email, password: NEW } })).status).toBe(200)
+    expect((await s.call('POST', '/api/auth/sign-in/email', { body: { email: ana.email, password: ana.password } })).status).toBe(401)
+    expect((await recover({ email: ana.email, code, password: NEW })).status).toBe(400)
+  })
+  it('never says whether an email has an account', async () => {
+    const ben = await s.person('Ben')
+    const { code } = (await ben.as('POST', '/api/me/recovery', { password: ben.password })).body
+    const answers = [await recover({ email: ben.email, code: 'AAAAA-AAAAA', password: NEW }), await recover({ email: 'nobody@example.test', code, password: NEW })]
+    expect(answers[0]!.status).toBe(400)
+    expect(answers[1]!.body).toEqual(answers[0]!.body)
+  })
+})
+
+it('behind another site, only takes requests that came through it', async () => {
+  const PROXY_SECRET = 'only-for-tests-only-for-tests-only'
+  const front = await startTestServer({ env: { PROXY_SECRET, LIVE_URL: 'https://live.example.test' } })
+  try {
+    expect((await front.call('GET', '/api/config')).status).toBe(403)
+    expect((await front.call('GET', '/api/config', { headers: { 'x-proxy-secret': 'wrong' } })).status).toBe(403)
+    expect((await front.call('GET', '/api/config', { headers: { 'x-proxy-secret': PROXY_SECRET } })).body.liveUrl).toBe('https://live.example.test')
+    expect((await front.call('GET', '/api/health')).status).toBe(200)
+  } finally { await front.stop() }
 })

@@ -1,11 +1,13 @@
 import { duration, TEAM_COLORS, type ChannelSummary, type TeamDetail, type TeamSummary } from '@collabtask/shared'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Phone, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { api, ApiError, channelsQuery, meQuery, noticesQuery, projectsQuery, queries, teamQuery, teamsQuery, timerQuery, tz } from '../api.ts'
 import { channelName } from '../format.ts'
+import { call } from '../call.ts'
+import { CallBar } from '../callbar.tsx'
 import { connected } from '../live.ts'
 import { useParam } from '../state.ts'
 import { Avatar, BALLOONS, Button, ButtonLink, Count, ErrorNote, Failed, Field, Loading, Logo, Menu, MENU_ITEM, TeamBadge, useAct } from '../ui.tsx'
@@ -175,6 +177,7 @@ function Inside({ team }: { team: TeamDetail }) {
   const unseen = useQuery(noticesQuery(team.id)).data?.filter((n) => !n.read).length ?? 0
   const unread = channels.reduce((n, c) => n + c.unread, 0)
   const online = connected.use()
+  const inCall = !!call.use()
   const [open, setOpen] = useState<'search' | 'notices' | 'group' | 'message' | 'project' | null>(null)
   const [task, setTask] = useParam('task')
   const close = () => setOpen(null)
@@ -219,7 +222,7 @@ function Inside({ team }: { team: TeamDetail }) {
   const starred = channels.filter((c) => c.starred), plain = channels.filter((c) => !c.starred)
   const sections = [...new Set(plain.map((c) => c.section).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const chatRow = (c: ChannelSummary) => (
-    <NavLink key={c.id} to={`${base}/chat/${c.id}`} className={ROW}><ChannelIcon channel={c} team={team} /><span className={`min-w-0 truncate ${c.unread && c.alerts !== 'none' ? 'font-extrabold' : ''}`}>{channelName(c)}</span>{c.alerts === 'none' && <BellOff aria-label="Alerts off" className={`size-4 shrink-0 opacity-70 ${c.unread ? '' : 'ml-auto'}`} />}<Count n={c.unread} label="Unread:" /></NavLink>
+    <NavLink key={c.id} to={`${base}/chat/${c.id}`} className={ROW}><ChannelIcon channel={c} team={team} /><span className={`min-w-0 truncate ${c.unread && c.alerts !== 'none' ? 'font-extrabold' : ''}`}>{channelName(c)}</span>{c.alerts === 'none' && <BellOff aria-label="Alerts off" className={`size-4 shrink-0 opacity-70 ${c.unread ? '' : 'ml-auto'}`} />}{c.calling && <Phone aria-label="In a call now" className="size-4 shrink-0 fill-current" />}<Count n={c.unread} label="Unread:" /></NavLink>
   )
   const icon = 'press relative grid size-10 shrink-0 place-items-center rounded-full hover:bg-white'
   const tools = (
@@ -264,8 +267,9 @@ function Inside({ team }: { team: TeamDetail }) {
 
       <header className="sticky top-0 z-20 flex items-center bg-mist px-2 py-1.5 lg:hidden"><div className="min-w-0 flex-1"><TeamMenu team={team} /></div>{tools}</header>
 
-      <main className="min-w-0 px-3 pb-24 sm:px-5 lg:py-3 lg:pr-3 lg:pl-1">
+      <main style={inCall ? { '--call': '4.5rem' } as CSSProperties : undefined} className="min-w-0 px-3 pb-24 sm:px-5 lg:py-3 lg:pr-3 lg:pl-1">
         {!online && <p role="status" className="mb-3 rounded-2xl bg-coral-soft px-4 py-2.5 font-semibold text-brick">You're offline. Trying to reconnect, and you'll catch up on everything then.</p>}
+        <CallBar />
         <Outlet context={team} />
       </main>
 

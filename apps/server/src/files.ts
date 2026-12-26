@@ -14,6 +14,13 @@ const PICTURES: [string, (b: Buffer) => boolean][] = [
   ['image/gif', (b) => /^GIF8[79]a/.test(b.toString('latin1', 0, 6))],
   ['image/webp', (b) => b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'],
 ]
+/** Recordings are shown with a player. Which kind is written near the start of the file. */
+function recording(b: Buffer) {
+  const start = b.toString('latin1', 0, 4096)
+  if (b.subarray(0, 4).equals(Buffer.from('1a45dfa3', 'hex')) && start.includes('webm')) return !/V_(VP|AV1|MPEG)/.test(start) ? 'audio/webm' : 'video/webm'
+  if (start.slice(4, 8) === 'ftyp') return start.includes('soun') && !start.includes('vide') ? 'audio/mp4' : 'video/mp4'
+  return undefined
+}
 export const fileInfo = { id: file.id, name: file.name, type: file.type, size: file.size }
 
 /** Attaches files this person uploaded and hasn't used yet. Anyone else's are ignored. */
@@ -35,7 +42,7 @@ export function fileRoutes(app: FastifyInstance, db: Database, live: Live) {
     name = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(-120) || 'file'
     // Files that were uploaded but never sent.
     await db.delete(file).where(and(eq(file.uploadedBy, userId), isNull(file.messageId), isNull(file.taskId), isNull(file.laterId), lt(file.createdAt, new Date(Date.now() - 86_400_000))))
-    const type = PICTURES.find(([, is]) => is(body))?.[0] ?? 'application/octet-stream'
+    const type = PICTURES.find(([, is]) => is(body))?.[0] ?? recording(body) ?? 'application/octet-stream'
     const [row] = await db.insert(file).values({ uploadedBy: userId, name, type, size: body.length, data: body }).returning(fileInfo)
     return row!
   }
@@ -68,13 +75,20 @@ export function fileRoutes(app: FastifyInstance, db: Database, live: Live) {
     else if (row.taskId) await requireTask(db, row.taskId, req.userId)
     else if (row.uploadedBy !== req.userId) throw missing()
     const [content] = await db.select({ data: file.data }).from(file).where(eq(file.id, row.id))
-    const picture = row.type.startsWith('image/')
+    const shown = /^(image|audio|video)\//.test(row.type)
+    const data = content!.data
+    // Safari only plays what it can ask for in parts.
+    const part = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')
+    const from = part ? Number(part[1]) : 0, to = Math.min(part?.[2] ? Number(part[2]) : Infinity, data.length - 1)
+    if (part && from > to) return reply.code(416).header('content-range', `bytes */${data.length}`).send()
+    if (part) reply.code(206).header('content-range', `bytes ${from}-${to}/${data.length}`)
     return reply
+      .header('accept-ranges', 'bytes')
       .type(row.type)
-      .header('content-disposition', `${picture ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`)
+      .header('content-disposition', `${shown ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`)
       .header('content-security-policy', "default-src 'none'; sandbox")
       .header('cache-control', 'private, max-age=3600')
-      .send(content!.data)
+      .send(data.subarray(from, to + 1))
   })
 
   app.delete<{ Params: { fileId: string } }>('/api/files/:fileId', async (req, reply) => {

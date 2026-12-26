@@ -156,7 +156,8 @@ test('two people talk, turn it into a task and finish it, live', async ({ browse
   await expect(heading(leo, /Food stalls/)).toBeVisible()
   await fits(leo)
 
-  // Chat, both ways.
+  // Chat, both ways, once he is connected.
+  await expect(mei.getByRole('button', { name: /Food stalls details, 2 people, 2 online/ })).toBeVisible()
   await mei.getByLabel('Message Food stalls').pressSequentially('The van needs')
   await expect(leo.getByText('Mei is typing…')).toBeVisible()
   await mei.getByLabel('Message Food stalls').pressSequentially(' power')

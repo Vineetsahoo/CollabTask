@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { REPEATS, type Repeat } from './rules.ts'
+import { PASSWORD_MAX, REPEATS, type Repeat } from './rules.ts'
 
 export * from './rules.ts'
 
@@ -194,6 +194,9 @@ export const acceptEntryInput = z.object({ assigneeId: z.string().max(100).nulla
 
 // ---- What the server sends back ----
 export type InviteStatus = 'active' | 'expired' | 'cancelled' | 'full'
+export const recoveryInput = z.object({ password: z.string().min(1, 'Enter your password.').max(PASSWORD_MAX) })
+export const recoverInput = z.object({ email: z.email('Enter your email address.').max(254), code: z.string().trim().min(1, 'Enter your recovery code.').max(60), password: z.string().max(PASSWORD_MAX * 4) })
+
 export interface AppConfig {
   /** True when invite links point at this computer, so other devices cannot open them. */
   localOnly: boolean
@@ -202,6 +205,8 @@ export interface AppConfig {
   contact: string | null
   /** Lets this browser receive alerts from this server only. */
   pushKey: string
+  /** Where to open the live connection. Null means the same address as the page. */
+  liveUrl: string | null
 }
 export interface Person { userId: string; name: string }
 export interface Status { text: string; until: string | null; quiet: boolean }
@@ -211,6 +216,8 @@ export interface Me {
   quietFrom: string | null
   quietTo: string | null
   timeZone: string
+  /** When they last made a recovery code. Null if they have none. */
+  recoveryMadeAt: string | null
 }
 export interface TeamSummary { id: string; name: string; color: string; role: Role }
 export interface Member extends Person {
@@ -269,13 +276,20 @@ export interface ChannelSummary {
   section: string
   /** The other people, for direct messages. */
   people: Person[]
+  /** Someone is in a call here now. */
+  calling: boolean
 }
-export interface ChannelDetail extends Omit<ChannelSummary, 'joined' | 'unread' | 'lastAt' | 'starred' | 'section'> {
+export interface ChannelDetail extends Omit<ChannelSummary, 'joined' | 'unread' | 'lastAt' | 'starred' | 'section' | 'calling'> {
+  inCall: Person[]
   teamId: string
   isDefault: boolean
   canManage: boolean
   members: (Person & { lastReadSeq: number })[]
 }
+/** One person's place in a call. The id is their connection, not the person. */
+export interface Seat { id: string; userId: string; name: string; muted: boolean; showing: 'camera' | 'screen' | null }
+export interface CallAnswer { you: string; seats: Seat[]; servers: { urls: string | string[]; username?: string; credential?: string }[] }
+export const CALL_MAX = 6
 export interface FileInfo { id: string; name: string; type: string; size: number }
 export interface TaskCard { id: string; key: string; title: string; column: string; done: boolean; assignee: string | null }
 export type MessageKind = 'text' | 'poll' | 'event' | 'checkin' | 'app'

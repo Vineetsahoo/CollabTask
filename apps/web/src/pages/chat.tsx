@@ -1,10 +1,11 @@
 import { EMOJI, type ChannelDetail, type FileInfo, type Message, type Person, type TaskCard, type TeamDetail } from '@collabtask/shared'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { AlarmClock, ArrowLeft, Bookmark, BookmarkCheck, Check, Forward, Gavel, Hash, Lock, MessageSquareReply, NotebookText, MoreHorizontal, Pencil, Pin, PinOff, Plus, SquareCheckBig, Trash2, Users, X } from 'lucide-react'
+import { AlarmClock, ArrowLeft, Bookmark, BookmarkCheck, Check, Forward, Gavel, Hash, Lock, MessageSquareReply, NotebookText, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, SquareCheckBig, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { api, ApiError, auth, channelQuery, channelsQuery, messagesQuery, newId, pagesQuery, pinsQuery, queries, threadQuery } from '../api.ts'
+import { call, joinCall } from '../call.ts'
 import { Composer, Files, Words, type Draft } from '../compose.tsx'
 import { channelName, clock, list, localDay, longDayName, plural, when } from '../format.ts'
 import { connected, sayTyping, stoppedTyping, store, useTyping } from '../live.ts'
@@ -211,7 +212,7 @@ function Room({ channelId }: { channelId: string }) {
   const online = team.members.filter((m) => m.online && c.members.some((p) => p.userId === m.userId)).length
 
   return (
-    <div className="flex h-[calc(100dvh-8.6rem-env(safe-area-inset-bottom))] gap-3 lg:h-[calc(100dvh-1.5rem)]">
+    <div className="flex h-[calc(100dvh-8.6rem-env(safe-area-inset-bottom)-var(--call,0px))] gap-3 lg:h-[calc(100dvh-1.5rem-var(--call,0px))]">
       <title>{`${name} | CollabTask`}</title>
       <section aria-label={name} className={`min-w-0 flex-1 flex-col rounded-3xl bg-white ${thread ? 'hidden xl:flex' : 'flex'}`}>
         <header className="flex items-center gap-2 border-b border-line p-3 sm:px-5">
@@ -220,6 +221,7 @@ function Room({ channelId }: { channelId: string }) {
             <h1 className="truncate text-2xl leading-tight">{c.kind === 'private' && <Lock aria-label="Private group" className="mr-1.5 inline size-5 align-[-2px]" />}{name}</h1>
             {(c.topic || other) && <p className="truncate text-soft">{c.topic || <StatusText status={other!} />}</p>}
           </div>
+          <CallButton c={c} name={name} />
           <button type="button" onClick={() => setDetails(true)} aria-label={`${name} details, ${plural(c.members.length, 'person', 'people')}, ${online} online`} className="press flex min-h-11 shrink-0 items-center gap-2 rounded-full px-3 font-bold hover:bg-mist"><Users aria-hidden className="size-5" />{c.members.length}<span aria-hidden className="ml-1 flex items-center gap-1.5 font-semibold text-soft max-sm:hidden"><span className="size-2.5 rounded-full bg-[#1fae54]" />{online} online</span></button>
         </header>
         {/* Reversed, so the newest message stays in view and older ones load above without a jump. */}
@@ -265,6 +267,15 @@ function Room({ channelId }: { channelId: string }) {
       {details && <Details channel={c} team={team} me={me.id} onClose={() => setDetails(false)} onGone={() => navigate(`/t/${team.id}/chat`)} />}
     </div>
   )
+}
+
+function CallButton({ c, name }: { c: ChannelDetail; name: string }) {
+  const mine = call.use()?.channelId === c.id
+  if (mine) return null
+  const start = () => void joinCall({ channelId: c.id, teamId: c.teamId, name })
+  return c.inCall.length
+    ? <Button look="bright" onClick={start} aria-label={`Join the call with ${list.format(c.inCall.map((p) => p.name))}`} className="shrink-0 px-4 hover:bg-lime-soft"><Phone aria-hidden className="size-5" />Join<span aria-hidden className="max-sm:hidden"> {c.inCall.length === 1 ? c.inCall[0]!.name.split(' ')[0] : `${c.inCall.length} people`}</span></Button>
+    : <button type="button" aria-label={`Call ${name}`} title="Start a call" onClick={start} className="press grid size-11 shrink-0 place-items-center rounded-full hover:bg-mist"><Phone aria-hidden className="size-5" /></button>
 }
 
 function Thread({ id, channel, team, me, onClose }: { id: string; channel: ChannelDetail; team: TeamDetail; me: { id: string; name: string }; onClose: () => void }) {

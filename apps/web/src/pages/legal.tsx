@@ -51,6 +51,8 @@ export function Privacy() {
           ['A history of changes, with who made them', 'So a team can see what happened.'],
           ['The time you last used the app, and your time zone', 'To show who is around, and to send reminders at the right hour.'],
           ['Your internet address and browser, for each sign-in', 'To protect your account and to stop people guessing passwords.'],
+          ['A scrambled copy of your recovery code, if you make one', 'To let you back in when you forget your password.'],
+          ['Who is in a call right now', 'To connect you with each other. It is forgotten when the call ends.'],
           ['An alert address for each browser where you turn alerts on', 'To reach that browser when the app is closed.'],
           ['What you type into a request form: your name, your request, and how to reach you', 'To pass it on to the team that gave you the form.'],
         ]} />],
@@ -64,7 +66,8 @@ export function Privacy() {
           <p>Messages are protected on their way to our server. They are not hidden from the server itself, so please don't use CollabTask for passwords or card numbers.</p>
         </>],
         ['Who else handles it', <>
-          <p>The company that hosts this copy stores the data for us. If you turn on alerts, each one travels through your browser maker's alert service: Google, Apple, Mozilla or Microsoft. The text is encrypted, so they can deliver it but not read it.</p>
+          <p>The companies that host this copy carry and store the data for us. The public copy uses Vercel for the pages, Render for the server and Neon for the database. If you turn on alerts, each one travels through your browser maker's alert service: Google, Apple, Mozilla or Microsoft. The text is encrypted, so they can deliver it but not read it.</p>
+          <p>Calls go straight between the people in them, or through a relay if this copy has one. We don't record them or listen in. To connect you, the others in the call receive your internet address, and Cloudflare's connection service sees it too.</p>
           <p>Nobody else gets your data. These companies may be in another country.</p>
         </>],
         ['How long we keep it', <Points>
@@ -118,7 +121,7 @@ export function Terms() {
         ['Your account', <Points>
           <li>Be at least 18. Anyone younger needs a parent's or guardian's agreement, given to whoever runs this copy.</li>
           <li>Use your own name and email, and keep your password to yourself.</li>
-          <li>There is no password reset by email yet. If you forget your password, we may not be able to get you back in.</li>
+          <li>Save a recovery code from your account page. There is no password reset by email, so without a code we can't get you back in.</li>
           <li>Tell us quickly if you think someone else is using your account.</li>
         </Points>],
         ['What you put in stays yours', <p>You own your messages, files and tasks. You let us store them and show them to the people you share them with, because the app can't work otherwise. We claim nothing more. Only add things you have the right to share.</p>],

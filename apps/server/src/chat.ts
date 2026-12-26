@@ -6,6 +6,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, ne, sql, typ
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { HttpError, parseId, requireChannel, requireMaker, requireMember, type Db } from './access.ts'
+import type { Calls } from './calls.ts'
 import type { Database } from './db.ts'
 import { attachFiles, fileInfo } from './files.ts'
 import { notify, visibleProject } from './history.ts'
@@ -171,7 +172,7 @@ export async function requireMessage(db: Db, messageId: string, userId: string) 
   return { m, ...(await requireChannel(db, m.channelId, userId)) }
 }
 
-export function chatRoutes(app: FastifyInstance, db: Database, live: Live) {
+export function chatRoutes(app: FastifyInstance, db: Database, live: Live, calls: Calls) {
   app.get<TeamParams>('/api/teams/:teamId/channels', async (req): Promise<ChannelSummary[]> => {
     const { team, role } = await requireMember(db, req.params.teamId, req.userId)
     const rows = await db
@@ -192,7 +193,7 @@ export function chatRoutes(app: FastifyInstance, db: Database, live: Live) {
       : []
     return rows.map(({ c, readTo, unread, lastAt, alerts, starred, section }) => ({
       id: c.id, kind: c.kind, name: c.name, topic: c.topic, joined: readTo !== null, unread: readTo === null ? 0 : unread,
-      lastAt: lastAt && new Date(lastAt).toISOString(), alerts: alerts ?? 'mentions', starred: starred ?? false, section: section ?? '',
+      lastAt: lastAt && new Date(lastAt).toISOString(), alerts: alerts ?? 'mentions', starred: starred ?? false, section: section ?? '', calling: readTo !== null && calls.inCall(c.id).length > 0,
       people: people.filter((p) => p.channelId === c.id).map(({ userId, name }) => ({ userId, name })),
     }))
   })
@@ -237,7 +238,7 @@ export function chatRoutes(app: FastifyInstance, db: Database, live: Live) {
       .where(eq(channelMember.channelId, c.id)).orderBy(asc(sql`lower(${user.name})`))
     // Read positions are only shown in direct messages.
     return {
-      id: c.id, teamId: c.teamId, kind: c.kind, name: c.name, topic: c.topic, isDefault: c.isDefault, canManage, alerts: members.find((m) => m.userId === req.userId)!.alerts,
+      id: c.id, teamId: c.teamId, kind: c.kind, name: c.name, topic: c.topic, isDefault: c.isDefault, canManage, alerts: members.find((m) => m.userId === req.userId)!.alerts, inCall: calls.inCall(c.id),
       people: members.filter((m) => m.userId !== req.userId).map(({ userId, name }): Person => ({ userId, name })),
       members: members.map((m) => ({ userId: m.userId, name: m.name, lastReadSeq: c.kind === 'dm' || m.userId === req.userId ? m.lastReadSeq : 0 })),
     }
@@ -264,6 +265,7 @@ export function chatRoutes(app: FastifyInstance, db: Database, live: Live) {
       await tx.delete(channel).where(eq(channel.id, c.id))
       people.forEach((p) => tell.people.add(p.id))
     })
+    await calls.recheck()
     return reply.code(204).send()
   })
 
@@ -302,6 +304,7 @@ export function chatRoutes(app: FastifyInstance, db: Database, live: Live) {
       tell.channels.add(c.id)
       tell.people.add(userId)
     })
+    await calls.recheck()
     return reply.code(204).send()
   })
 

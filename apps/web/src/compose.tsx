@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { api, upload } from './api.ts'
 import { size } from './format.ts'
+import { Player, useRecorder } from './record.tsx'
 import { useTaskLink } from './state.ts'
 import { Avatar, Menu, MENU_ITEM, useAct } from './ui.tsx'
 import { dayAndTime, PickTime } from './when.tsx'
@@ -123,7 +124,7 @@ export const Files = ({ files, onRemove }: { files: FileInfo[]; onRemove?: (file
       <li key={f.id} className="relative max-w-full">
         {f.type.startsWith('image/') ? (
           <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer" className="block"><img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" className="h-44 w-auto max-w-full rounded-2xl bg-haze object-cover" /></a>
-        ) : (
+        ) : /^(audio|video)\//.test(f.type) ? <Player src={`/api/files/${f.id}`} name={f.name} sound={f.type.startsWith('audio/')} /> : (
           <a href={`/api/files/${f.id}`} download={f.name} className="press flex min-h-12 items-center gap-3 rounded-2xl bg-mist px-3.5 hover:bg-haze"><FileIcon aria-hidden className="size-5 shrink-0" /><span className="min-w-0 truncate font-semibold">{f.name}</span><span className="shrink-0 text-sm text-soft">{size(f.size)}</span></a>
         )}
         {onRemove && <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onRemove(f)} className="press absolute -top-2 -right-2 grid size-8 place-items-center rounded-full bg-ink text-white"><X aria-hidden className="size-4" /></button>}
@@ -218,6 +219,8 @@ export function Composer({ id, label, people, team, addTo, uploadTo, laterTo, ex
     }
   }
 
+  const recorder = useRecorder((file) => attach([file]))
+
   return (
     <form className="relative" onSubmit={(e) => { e.preventDefault(); send() }}>
       {typed !== null && (options.length > 0 || nobody) && (
@@ -240,6 +243,7 @@ export function Composer({ id, label, people, team, addTo, uploadTo, laterTo, ex
           )}
         </div>
       )}
+      {recorder.bar}
       <Files files={files} onRemove={(f) => setFiles((all) => all.filter((x) => x.id !== f.id))} />
       {uploading > 0 && <p role="status" className="px-2 py-1 text-soft">Uploading…</p>}
       <div className={`flex items-end gap-1 rounded-3xl bg-white p-1.5 ring-1 ring-line ring-inset focus-within:ring-2 focus-within:ring-sky ${files.length ? 'mt-3' : ''}`}>
@@ -251,6 +255,7 @@ export function Composer({ id, label, people, team, addTo, uploadTo, laterTo, ex
         )}
         <Menu label="Formatting and more" className="press grid size-11 shrink-0 place-items-center rounded-full hover:bg-mist" button={<Plus aria-hidden className="size-5" />}>
           <div className="flex justify-between p-1"><MarkButtons marks={marks} className="press grid size-10 place-items-center rounded-full hover:bg-mist" /></div>
+          {uploadTo && files.length < 6 && recorder.items}
           {extras}
           {laterTo && <button type="button" disabled={empty} onClick={() => setPicking(true)} className={`${MENU_ITEM} disabled:text-soft`}><Clock aria-hidden className="size-5" />Send later{empty && <span className="ml-auto text-sm">Write it first</span>}</button>}
         </Menu>

@@ -8,6 +8,14 @@ const schema = z.object({
   AUTH_SECRET: z.string().min(32, 'must be at least 32 characters. Run `npm run setup`.'),
   OPERATOR_NAME: optional,
   CONTACT_EMAIL: optional.pipe(z.email('must be an email address.').optional()),
+  /** Where browsers open the live connection, when it is not the address of the site itself. */
+  LIVE_URL: optional.pipe(z.url().optional()),
+  /** Sent by the site in front. When set, nothing else may use the API. */
+  PROXY_SECRET: optional.pipe(z.string().min(32, 'must be at least 32 characters.').optional()),
+  /** A relay for calls between networks that block direct connections. Several addresses can be split by commas. */
+  TURN_URL: optional,
+  TURN_USERNAME: optional,
+  TURN_PASSWORD: optional,
   PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 })
 export type Env = z.infer<typeof schema>

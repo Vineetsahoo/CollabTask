@@ -1,8 +1,9 @@
 import { PASSWORD_MAX, passwordChecks, safeNextPath, TERMS_VERSION } from '@collabtask/shared'
 import { Check } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router'
-import { auth, queries } from '../api.ts'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { api, type ApiError, auth, queries } from '../api.ts'
 import plane from '../assets/plane.webp'
 import { Button, ErrorNote, Field, INPUT, Loading, Logo } from '../ui.tsx'
 
@@ -92,11 +93,39 @@ export function SignIn() {
     <Split title="Sign in" aside={aside}>
       <form onSubmit={form.onSubmit} className="space-y-5">
         <Field label="Email" name="email" type="email" autoComplete="email" required />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" required hint="A forgotten password can't be reset yet, so keep it somewhere safe." />
+        <Field label="Password" name="password" type="password" autoComplete="current-password" required />
         <ErrorNote>{form.error}</ErrorNote>
         <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Signing in…' : 'Sign in'}</Button>
       </form>
+      <p className="text-soft">Forgot your password? <Link to="/recover" className="font-bold text-ink underline underline-offset-4">Use your recovery code</Link></p>
       <p className="text-soft">New here? <Link to={`/sign-up${query}`} className="font-bold text-ink underline underline-offset-4">Create your account</Link></p>
+    </Split>
+  )
+}
+
+/** The way back in without a password or an email service: the code they saved from their account page. */
+export function Recover() {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const form = useSubmit(async ({ code, password }) => {
+    try {
+      await api('POST', '/recover', { email, code, password })
+      toast('Your password is changed. Sign in with the new one.')
+      navigate('/sign-in')
+      return { error: null }
+    } catch (error) { return { error: { status: (error as ApiError).status, message: (error as Error).message } } }
+  })
+  return (
+    <Split title="Get back in" aside={aside}>
+      <p>Use the recovery code you saved from your account page. It works once, and signs you out everywhere else.</p>
+      <form onSubmit={form.onSubmit} className="space-y-5">
+        <Field label="Email" name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Recovery code" name="code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={60} hint="Five groups of five letters and numbers." />
+        <NewPassword label="New password" about={{ email }} />
+        <ErrorNote>{form.error}</ErrorNote>
+        <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Checking…' : 'Change my password'}</Button>
+      </form>
+      <p className="text-soft">No code? Without one, nobody can let you back in. You can <Link to="/sign-up" className={LINK}>make a new account</Link> with another email, and ask your team to invite you again.</p>
     </Split>
   )
 }

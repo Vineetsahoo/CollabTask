@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { api, queries } from './api.ts'
 import { connected } from './live.ts'
 import { Link, useLocation } from 'react-router'
@@ -46,9 +46,12 @@ export function Field({ label, hint, ...props }: ComponentProps<'input'> & { lab
 export const ErrorNote = ({ children }: { children: ReactNode }) =>
   children ? <p role="alert" className="rounded-2xl bg-coral-soft px-4 py-2.5 text-brick">{children}</p> : null
 
-export const Loading = ({ label = 'Loading' }: { label?: string }) => (
-  <p role="status" className="p-8 text-soft">{label}…</p>
-)
+export const Loading = ({ label = 'Loading' }: { label?: string }) => {
+  // A server that has been asleep needs up to a minute. Without a word, that looks broken.
+  const [long, setLong] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setLong(true), 5000); return () => clearTimeout(t) }, [])
+  return <p role="status" className="p-8 text-soft">{long ? 'Waking CollabTask up. After a quiet spell this can take a minute…' : `${label}…`}</p>
+}
 
 const initials = (name: string) => {
   const words = name.trim().split(/\s+/)

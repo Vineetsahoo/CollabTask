@@ -5,12 +5,12 @@ import { statusOf } from './alerts.ts'
 import type { Database } from './db.ts'
 import { fileInfo } from './files.ts'
 import type { Live } from './live.ts'
-import { channel, comment, decision, eventAnswer, file, message, pollOption, pollVote, project, saved, task, team, teamMember, timeEntry, user } from './schema.ts'
+import { channel, comment, decision, eventAnswer, file, message, pollOption, pollVote, project, recovery, saved, task, team, teamMember, timeEntry, user } from './schema.ts'
 
 export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
   app.get('/api/me', async (req): Promise<Me> => {
-    const [u] = await db.select().from(user).where(eq(user.id, req.userId))
-    return { organization: u!.organization ?? '', status: statusOf(u!), quietFrom: u!.quietFrom, quietTo: u!.quietTo, timeZone: u!.timeZone }
+    const [[u], [code]] = await Promise.all([db.select().from(user).where(eq(user.id, req.userId)), db.select({ madeAt: recovery.createdAt }).from(recovery).where(eq(recovery.userId, req.userId))])
+    return { recoveryMadeAt: code?.madeAt.toISOString() ?? null, organization: u!.organization ?? '', status: statusOf(u!), quietFrom: u!.quietFrom, quietTo: u!.quietTo, timeZone: u!.timeZone }
   })
   app.patch('/api/me', async (req, reply) => {
     const { statusUntil, organization, ...rest } = meInput.parse(req.body)

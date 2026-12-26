@@ -66,6 +66,13 @@ export const verification = pgTable('verification', {
   updatedAt: updatedAt(),
 }, (t) => [index().on(t.identifier)])
 
+/** The hash of a code that lets someone back in without their password. One each, used once. */
+export const recovery = pgTable('recovery', {
+  userId: userId().primaryKey(),
+  hash: text('hash').notNull(),
+  createdAt: createdAt(),
+})
+
 // Teams
 export const team = pgTable('team', {
   id: uuid('id').primaryKey().defaultRandom(),

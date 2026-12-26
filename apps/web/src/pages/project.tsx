@@ -130,7 +130,7 @@ export function Project() {
   const select = `${INPUT} min-w-0 sm:w-auto`
 
   return (
-    <div className={view === 'board' ? 'flex flex-col lg:h-[calc(100dvh-1.5rem)]' : ''}>
+    <div className={view === 'board' ? 'flex flex-col lg:h-[calc(100dvh-1.5rem-var(--call,0px))]' : ''}>
       <title>{`${p.name} | CollabTask`}</title>
       <header className="sky sky-top on-sky mb-3 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-3xl p-4 sm:px-6">
         <div className="w-14 shrink-0"><div className="lift" style={{ '--p': 0, '--b': '54px', '--s': '14px' }}><Balloon look={p.look} /></div></div>
