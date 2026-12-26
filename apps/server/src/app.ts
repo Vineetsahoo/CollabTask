@@ -31,7 +31,7 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
 export async function buildApp({ env, db, sendEmail, limits = true }: { env: Env; db: Database; sendEmail?: SendEmail; limits?: boolean }) {
   const https = env.PUBLIC_URL.startsWith('https:')
-  const app = Fastify({ trustProxy: env.TRUST_PROXY, bodyLimit: 100_000 })
+  const app = Fastify({ trustProxy: (_address, hop) => hop < env.PROXY_HOPS, bodyLimit: 100_000 })
   const live = createLive(app.server, env.PUBLIC_URL)
   const auth = createAuth({ env, db, sendEmail, onPasswordReset: live.disconnectUser, rateLimit: limits })
   live.start(auth, db)

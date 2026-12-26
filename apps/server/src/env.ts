@@ -10,7 +10,7 @@ const schema = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   SMTP_URL: optional,
   EMAIL_FROM: optional,
-  TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 })
 export type Env = z.infer<typeof schema>
 

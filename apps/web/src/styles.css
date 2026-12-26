@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans/wdth.css';
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-mist: #eef3f1;
+  --color-haze: #dde6e2;
+  --color-line: #c5d2cc;
+  --color-moss: #4c6b5f;
+  --color-pine: #12372a;
+  --color-pine-soft: #1f4d3c;
+  --color-marigold: #f5a800;
+  --color-honey: #fff1cf;
+  --color-brick: #b3261e;
+  --color-blush: #fbe9e7;
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  html { background: var(--color-mist); color: var(--color-pine); -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  h1, h2 { font-stretch: 78%; font-weight: 700; letter-spacing: -0.02em; line-height: 1; text-wrap: balance; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-pine); outline-offset: 2px; }
+  .on-pine :focus-visible { outline-color: var(--color-marigold); }
+  ::selection { background: var(--color-marigold); color: var(--color-pine); }
+}
+
+@utility press {
+  transition: transform 140ms var(--ease-out), background-color 140ms ease;
+  &:active:not(:disabled) { transform: scale(0.97); }
+}
+
+/* The thread: the one bold element. It draws itself once, then stays still. */
+.thread { animation: draw 1100ms var(--ease-out) both; }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+/* Someone new settles into place in the member list. */
+.settle { transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out); }
+@starting-style { .settle { opacity: 0; transform: translateY(8px); } }
+
+dialog::backdrop { background: rgb(18 55 42 / 0.55); }
+
+@media (prefers-reduced-motion: reduce) {
+  .thread { animation: none; }
+  .settle, .press { transition: none; }
+  .press:active:not(:disabled) { transform: none; }
+}

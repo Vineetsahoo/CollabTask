@@ -88,14 +88,15 @@ describe('requests', () => {
   })
 })
 
-it('limits repeated guesses', async () => {
-  const limited = await startTestServer({ limits: true })
+it.each([0, 1])('limits repeated guesses, with %i proxies in front', async (hops) => {
+  const limited = await startTestServer({ limits: true, env: { PROXY_HOPS: String(hops) } })
+  // With a proxy, only the last address is one it added. Earlier ones come from the visitor.
+  const fake = (i: number) => ({ 'x-client-ip': `10.0.0.${i}`, 'x-forwarded-for': `10.0.0.${i}, 203.0.113.7` })
   const statuses = []
-  for (let i = 0; i < 22; i++) statuses.push((await limited.call('GET', '/api/invites/AAAABBBB')).status)
+  for (let i = 0; i < 22; i++) statuses.push((await limited.call('GET', '/api/invites/AAAABBBB', { headers: fake(i) })).status)
   const signIns = []
   for (let i = 0; i < 5; i++) {
-    // Changing this header must not reset the limit.
-    signIns.push((await limited.call('POST', '/api/auth/sign-in/email', { body: { email: 'a@example.test', password: 'wrong-password' }, headers: { 'x-client-ip': `10.0.0.${i}`, 'x-forwarded-for': `10.0.0.${i}` } })).status)
+    signIns.push((await limited.call('POST', '/api/auth/sign-in/email', { body: { email: 'a@example.test', password: 'wrong-password' }, headers: fake(i) })).status)
   }
   await limited.stop()
   expect(statuses[0]).toBe(404)
