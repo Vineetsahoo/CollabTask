@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798282626555,
+      "tag": "0000_accounts_and_teams",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798285754778,
+      "tag": "0001_chat_and_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798292939166,
+      "tag": "0002_later_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798295749349,
+      "tag": "0003_recovery_codes",
+      "breakpoints": true
+    }
+  ]
+}

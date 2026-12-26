@@ -1,0 +1,36 @@
+{
+  "name": "@collabtask/server",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file=../../.env src/index.ts --port 3001",
+    "start": "node --env-file-if-exists=../../.env src/index.ts",
+    "test": "vitest run",
+    "migration": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@collabtask/shared": "^2.0.0",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "better-auth": "^1.7.32",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "node-diff3": "^4.0.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
+    "@types/web-push": "^3.6.4",
+    "drizzle-kit": "^0.31.11",
+    "socket.io-client": "^4.8.4",
+    "vitest": "^5.1.2"
+  }
+}
