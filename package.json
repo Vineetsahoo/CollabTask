@@ -1,0 +1,32 @@
+{
+  "name": "collabtask",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "db": "docker compose up -d --wait",
+    "dev": "concurrently -k -n server,web -c green,yellow \"npm run dev -w @collabtask/server\" \"npm run dev -w @collabtask/web\"",
+    "build": "npm run build -w @collabtask/web",
+    "start": "npm run start -w @collabtask/server",
+    "check": "tsc -p apps/server && tsc -p apps/web",
+    "test": "npm run test -w @collabtask/server",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/pngjs": "^6.0.5",
+    "concurrently": "^10.1.0",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.1.2"
+  }
+}
