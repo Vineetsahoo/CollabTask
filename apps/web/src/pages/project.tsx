@@ -29,7 +29,7 @@ export function Projects() {
   if (projects.isPending) return <Loading />
   if (!projects.data) return <Failed error={projects.error} retry={() => void projects.refetch()} />
   return (
-    <Page title="Projects" wide action={maker && <Button onClick={() => setStarting(true)}><Plus aria-hidden className="size-5" />New project</Button>}>
+    <Page title="Projects" action={maker && <Button onClick={() => setStarting(true)}><Plus aria-hidden className="size-5" />New project</Button>}>
       {projects.data.length ? (
         <div className="sky sky-wide on-sky projects grid grid-cols-2 justify-items-center gap-x-4 gap-y-16 rounded-3xl p-5 pt-20 sm:grid-cols-3 lg:rounded-4xl xl:grid-cols-5">
           {projects.data.map((p) => <Lift key={p.id} project={p} to={`/t/${team.id}/p/${p.id}/board`} className="w-full max-w-52 self-end" />)}
@@ -477,7 +477,7 @@ function ProjectSettings({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
   }
   const box = 'rounded-3xl bg-panel p-5 sm:p-6'
   return (
-    <div className="grid max-w-3xl gap-3">
+    <div className="fit [--col:36rem]">
       {p.canManage && (
         <form className={`${box} space-y-5`} onSubmit={(e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get('name'); act.mutate(() => api('PATCH', `/projects/${p.id}`, { name, look, shape }).then(() => void toast('Saved.'))) }}>
           <Field label="Project name" name="name" defaultValue={p.name} required maxLength={60} />

@@ -113,7 +113,7 @@ export function TeamCalendar() {
   const late = calendar.data.tasks.filter(isLate).length
   return (
     <Page
-      title="Calendar" wide action={
+      title="Calendar" action={
         <div className="flex flex-wrap items-center gap-2">
           {chosen ? <MiniBalloon look={chosen.look} shape={chosen.shape} /> : <CalendarDays aria-hidden className="text-soft" />}
           <select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} w-auto!`}><option value="">Everything</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>

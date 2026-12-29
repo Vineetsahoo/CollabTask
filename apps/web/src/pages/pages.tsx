@@ -60,7 +60,7 @@ export function Pages() {
       }
     >
       {!shown.length ? <Empty title={here ? `No pages in ${here} yet` : 'No pages yet'}><p>A page is for anything longer than a message: a plan, a packing list, meeting notes. Everyone in the group or project can write in it.</p>{maker && <Button onClick={() => setMaking(true)}>Start a page</Button>}</Empty> : (
-        <ul className="rounded-3xl bg-panel p-3 sm:p-4">
+        <ul className="fit gap-1! rounded-3xl bg-panel p-3 [--col:26rem] sm:p-4">
           {shown.map((p) => {
             const home = projects.find((x) => x.id === p.place.id)
             return <li key={p.id} className="settle"><Link to={`/t/${team.id}/pages/${p.id}`} className="flex min-h-16 items-center gap-4 rounded-2xl px-3 py-2 hover:bg-mist"><NotebookText aria-hidden className="size-6 shrink-0" /><span className="min-w-0 flex-1"><strong className="block text-lg leading-snug break-words">{p.title}</strong><span className="flex items-center gap-1.5 text-soft">{p.place.kind === 'group' ? <Hash aria-hidden className="size-4 shrink-0" /> : home && <MiniBalloon look={home.look} shape={home.shape} />}<span className="truncate">{p.place.name}</span></span></span><span className="shrink-0 text-right text-sm text-soft">{when(p.editedAt)}<span className="block max-sm:hidden">{p.editedBy ?? 'Someone who left'}</span></span></Link></li>
@@ -94,7 +94,7 @@ function Sheet({ p }: { p: PageDetail }) {
   const editing = !!edit && p.canEdit
   const base = `/t/${team.id}`
   return (
-    <article className="max-w-4xl">
+    <article className="mx-auto max-w-4xl">
       <title>{`${p.title} | CollabTask`}</title>
       <div className="mb-3 flex flex-wrap items-center gap-2 pt-1">
         <Link to={`${base}/pages`} className="press flex min-h-11 items-center gap-2 rounded-full pr-4 pl-2 font-bold hover:bg-panel"><ArrowLeft aria-hidden />Pages</Link>

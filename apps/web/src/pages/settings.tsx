@@ -34,28 +34,30 @@ export function Settings() {
 
   return (
     <Page title="Team settings">
-      <div className="max-w-2xl rounded-3xl bg-panel p-5 sm:p-7">
+      <div className="fit">
       {admin && (
         <>
-          <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate({ name, color }) }}>
+          <form className="space-y-6 rounded-3xl bg-panel p-5 sm:p-7" onSubmit={(e) => { e.preventDefault(); save.mutate({ name, color }) }}>
+            <h2 className="text-2xl">Name and colour</h2>
             <Field label="Team name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
             <ColorPicker value={color} onChange={(c: (typeof TEAM_COLORS)[number]) => setColor(c)} />
             <ErrorNote>{save.error?.message}</ErrorNote>
             <Button type="submit" disabled={save.isPending || (name === team.name && color === team.color)}>Save changes</Button>
           </form>
-          <label className="mt-10 flex min-h-11 items-start gap-3 border-t border-line pt-6">
-            <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-sky" checked={team.membersCanInvite} disabled={save.isPending} onChange={(e) => save.mutate({ membersCanInvite: e.target.checked })} />
+          <section aria-labelledby="who-invites" className="rounded-3xl bg-panel p-5 sm:p-7"><h2 id="who-invites" className="mb-4 text-2xl">Invites</h2>
+          <label className="flex min-h-11 cursor-pointer items-start gap-3">
+            <input type="checkbox" role="switch" className="switch" checked={team.membersCanInvite} disabled={save.isPending} onChange={(e) => save.mutate({ membersCanInvite: e.target.checked })} />
             <span><span className="font-bold">Members can invite people</span><br /><span className="text-soft">Owners and admins always can. Guests never can. Turning this off also stops invites members already made.</span></span>
-          </label>
+          </label></section>
         </>
       )}
-      <div className="mt-8 border-line pt-6 not-first:border-t first:mt-0 first:pt-0">
+      <section aria-labelledby="ending" className="rounded-3xl bg-panel p-5 sm:p-7"><h2 id="ending" className="text-2xl">{team.role === 'owner' ? 'Delete this team' : 'Leave this team'}</h2><p className="mt-1 mb-5 text-soft">{team.role === 'owner' ? 'For when it has done its job. Everything in it goes too.' : 'What you wrote stays with the team.'}</p>
         {team.role === 'owner' ? (
           <ConfirmButton look="danger" title={`Delete ${team.name}?`} detail={`This removes the team and everything in it for all ${team.members.length} ${team.members.length === 1 ? 'person' : 'people'}. It can't be undone.`} action="Delete team" onConfirm={() => leave.mutate(`/teams/${team.id}`)}>Delete team</ConfirmButton>
         ) : (
           <ConfirmButton look="danger" title={`Leave ${team.name}?`} detail="You'll need a new invite to come back. Invites you made stop working." action="Leave team" onConfirm={() => leave.mutate(`/teams/${team.id}/members/${me}`)}>Leave team</ConfirmButton>
         )}
-      </div>
+      </section>
       </div>
     </Page>
   )

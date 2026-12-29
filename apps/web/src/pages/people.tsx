@@ -47,7 +47,7 @@ export function People() {
         </section>
       )}
 
-      <ul className="rounded-3xl bg-panel p-3 sm:p-5">
+      <ul className="fit gap-1! rounded-3xl bg-panel p-3 [--col:38rem] sm:p-5">
         {team.members.map((m) => {
           const canEdit = admin && m.role !== 'owner' && m.userId !== me
           return (
@@ -57,7 +57,7 @@ export function People() {
                 <p className="font-bold break-words">{m.name}{m.userId === me && <span className="font-normal text-soft"> (you)</span>}{m.organization && <span className="font-medium text-soft">, {m.organization}</span>}</p>
                 {m.jobTitle && <p className="break-words text-soft">{m.jobTitle}</p>}
                 {m.status && <p className="break-words"><StatusText status={m.status} /></p>}
-                <p className="text-sm break-all text-soft">{m.online ? 'Online' : m.lastSeenAt ? `Last here ${when(m.lastSeenAt)}` : 'Not online'}{m.email && `, ${m.email}`}</p>
+                <p className="text-sm wrap-anywhere text-soft">{m.online ? 'Online' : m.lastSeenAt ? `Last here ${when(m.lastSeenAt)}` : 'Not online'}{m.email && `, ${m.email}`}</p>
               </div>
               {m.userId !== me && <Button look="bare" className="px-3" aria-label={`Message ${m.name}`} title={`Message ${m.name}`} onClick={() => void openDirect(team.id, [m.userId]).then(navigate, (error) => void toast(error.message))}><MessageCircle aria-hidden className="size-5" /></Button>}
               {canEdit ? (

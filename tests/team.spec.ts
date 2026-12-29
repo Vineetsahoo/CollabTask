@@ -42,6 +42,11 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 const PHONE = { viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true }
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name, exact: typeof name === 'string' })
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main', exact: true })
+/** Opens a page that waits behind "More". */
+const more = async (page: Page, name: string) => {
+  await nav(page).getByRole('button', { name: /^More/ }).click()
+  await nav(page).locator('[popover]').getByRole('link', { name, exact: true }).click()
+}
 
 test('a new team: scan to join, approve, remove', async ({ browser }) => {
   const problems: string[] = []
@@ -63,7 +68,7 @@ test('a new team: scan to join, approve, remove', async ({ browser }) => {
   await asha.getByRole('button', { name: 'Show full screen' }).click()
   await asha.screenshot({ path: 'test-results/screens/4-full-screen.png' })
   await asha.getByRole('button', { name: 'Close' }).click()
-  await nav(asha).getByRole('link', { name: 'People' }).click()
+  await more(asha, 'People')
   await expect(asha.getByText("It's just you so far")).toBeVisible()
 
   // Ravi is on a phone, with no account.
@@ -88,7 +93,7 @@ test('a new team: scan to join, approve, remove', async ({ browser }) => {
   await expect(asha.getByText('ravi@example.test')).toBeHidden()
 
   // Asked to approve this time, by typing the code.
-  await nav(asha).getByRole('link', { name: 'Invites' }).click()
+  await more(asha, 'Invites')
   await asha.getByText('Make an invite with different rules').click()
   await asha.getByLabel('An admin approves each person').check()
   await asha.getByRole('button', { name: 'Create invite' }).click()
@@ -99,7 +104,7 @@ test('a new team: scan to join, approve, remove', async ({ browser }) => {
   await ravi.getByRole('button', { name: 'Find my team' }).click()
   await ravi.getByRole('button', { name: 'Ask to join' }).click()
   await expect(heading(ravi, 'Waiting for approval')).toBeVisible()
-  await nav(asha).getByRole('link', { name: 'People' }).click()
+  await more(asha, 'People')
   await expect(heading(asha, 'Waiting to join')).toBeVisible()
   await shot(asha, '6-approval')
   await asha.getByRole('button', { name: 'Approve' }).click()
@@ -263,8 +268,13 @@ test('two people talk, turn it into a task and finish it, live', async ({ browse
   await expect(mei.getByRole('region', { name: 'Replies' }).getByText('On it')).toBeVisible()
 
   for (const page of ['Activity', 'Time', 'Reports', 'Workflows', 'Settings']) {
-    await nav(mei).getByRole('link', { name: page }).click()
+    await more(mei, page)
     await expect(mei.getByRole('heading', { level: 1 })).toContainText(new RegExp(page, 'i'))
+    // The menu shows where you are, with the highlight on that very row, and the page uses the whole width.
+    const here = nav(mei).getByRole('link', { name: page, exact: true }).first()
+    await expect(here).toHaveAttribute('aria-current', 'page')
+    await expect.poll(async () => Math.abs((await here.boundingBox())!.y - (await nav(mei).locator('.glide').boundingBox())!.y)).toBeLessThan(2)
+    expect(await mei.locator('.sheet').evaluate((el) => el.parentElement!.clientWidth - el.clientWidth)).toBeLessThan(2)
   }
   // The browser itself reports the tunnel.
   expect(problems.filter((p) => !p.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([])

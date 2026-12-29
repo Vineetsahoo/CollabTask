@@ -23,7 +23,7 @@ export function Checkins() {
   return (
     <Page title="Check-ins" action={maker && <Button onClick={() => setMaking(true)}><Plus aria-hidden className="size-5" />New check-in</Button>}>
       {!checkins.data.length ? <Empty art="chat" title="Skip the meeting"><p>Ask a group the same question on the days you pick, such as “What did you finish today?”. People answer when they can, and the answers collect here.</p>{maker && <Button onClick={() => setMaking(true)}>Set one up</Button>}</Empty>
-        : <div className="grid grid-cols-1 gap-3">{checkins.data.map((c) => <One key={c.id} c={c} />)}</div>}
+        : <div className="fit">{checkins.data.map((c) => <One key={c.id} c={c} />)}</div>}
       {making && <NewCheckin onClose={() => setMaking(false)} />}
     </Page>
   )

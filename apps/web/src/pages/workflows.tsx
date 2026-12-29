@@ -24,7 +24,7 @@ export function Workflows() {
       {!rules.data.length ? <Empty title="Let the board do the telling"><p>When a task is added, moved or finished, CollabTask can post in a group, give the task to someone, or let a person know.</p><Button onClick={() => setMaking(true)}>Make a workflow</Button></Empty> : (
         <>
           {rules.data.length > 4 && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a workflow" placeholder="Find a workflow" className={`${INPUT} mb-3 max-w-sm`} />}
-          <ul className="grid grid-cols-1 gap-3">{shown.map((r) => <RuleRow key={r.id} r={r} />)}</ul>
+          <ul className="fit items-stretch">{shown.map((r) => <RuleRow key={r.id} r={r} />)}</ul>
           {!shown.length && <p className="p-3 text-soft">No workflow has that name.</p>}
         </>
       )}

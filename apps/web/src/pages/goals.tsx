@@ -19,7 +19,7 @@ export function Goals() {
   return (
     <Page title="Goals" action={<Button onClick={() => setOpen('new')}><Plus aria-hidden className="size-5" />New goal</Button>}>
       {!goals.data.length ? <Empty title="What are you all working towards?"><p>Name the big thing and pick the projects that get you there. The goal moves by itself as their tasks finish.</p><Button onClick={() => setOpen('new')}>Set a goal</Button></Empty> : (
-        <ul className="grid grid-cols-1 gap-3">
+        <ul className="fit items-stretch [--col:36rem]">
           {goals.data.map((g) => {
             const part = g.total ? g.done / g.total : 0, reached = g.total > 0 && g.done === g.total, late = !reached && !!g.dueOn && g.dueOn < localDay()
             return (

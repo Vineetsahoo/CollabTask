@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { toast } from 'sonner'
 import { api, channelQuery, configQuery, invitesQuery, queries } from '../api.ts'
-import { Button, ConfirmButton, ErrorNote, INPUT, Loading, Page } from '../ui.tsx'
+import { Button, ConfirmButton, Empty, ErrorNote, INPUT, Loading, Page } from '../ui.tsx'
 import { ROLE_NAMES } from './people.tsx'
 import { useParam, useTeam } from '../state.ts'
 
@@ -137,10 +137,7 @@ export function Invites() {
         <Share key={current.id} invite={current} teamName={name} qr={qr(current)} />
       ) : (
         !invites.isError && (
-          <div className="rounded-3xl bg-panel p-8">
-            <p className="text-lg">You have no open invites.</p>
-            <Button className="mt-4" disabled={create.isPending} onClick={() => create.mutate({})}>Create a QR code and link</Button>
-          </div>
+          <Empty title="No open invites"><p>Make one, and people can scan it, tap it or type it in.</p><Button disabled={create.isPending} onClick={() => create.mutate({})}>Create a QR code and link</Button></Empty>
         )
       )}
       <NewInvite busy={create.isPending} onCreate={(input) => create.mutate(input)} />

@@ -57,7 +57,7 @@ These show the real app, filled with sample data.
 | **Balloons** | 16 shapes in 7 colours and 8 for festivals. A small cloud shows late work, and goals rise in a hot-air balloon |
 | **Stickers** | 20 with Puff the cloud, in two packs |
 | **Profiles** | A photo from your gallery or camera, or a ready-made picture, a banner, a few words, and badges for helping the team |
-| **Calls** | Voice, camera and screen sharing for up to 6 people, from any group or direct message |
+| **Calls** | Voice, camera and screen sharing for up to 6 people, from any group or direct message. In the call: the group's chat, a shared whiteboard, notes that are sent to the group afterwards, a timer, raised hands, reactions, polls, dice, a random picker, noughts and crosses, camera looks, a low-data mode and keyboard shortcuts |
 | **Recordings** | Up to 5 minutes of voice or 1 minute of your screen, played right in the chat |
 | **Tasks** | Boards with your own columns and fields, backlog, sprints, list, calendar, timeline and hill views, repeating tasks, templates, subtasks, linked tasks |
 | **From outside** | Request forms with a link and QR code, for people with no account |
