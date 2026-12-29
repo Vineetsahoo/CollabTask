@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { TERMS_VERSION } from '@collabtask/shared'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { nextDue } from '../src/clock.ts'
 import { scrub } from '../src/problems.ts'
@@ -103,3 +104,65 @@ it('gives a code with every fault, and takes personal details out of reports', a
   expect(scrub('Failed query: insert into message\nparams: my secret,\nmore\n    at run (/srv/chat.ts:1:2)')).toBe('Failed query: insert into message\nparams: [text]\n    at run (/srv/chat.ts:1:2)')
   expect((await s.call('POST', '/api/problem', { body: { message: 'x is not a function', path: '/app' } })).status).toBe(204)
 })
+
+/** The smallest thing that reads as a JPEG of this size. */
+const jpeg = (width: number, height: number) => {
+  const size = Buffer.alloc(19)
+  size.writeUInt16BE(0xffc0, 0); size.writeUInt16BE(17, 2); size[4] = 8
+  size.writeUInt16BE(height, 5); size.writeUInt16BE(width, 7)
+  return Buffer.concat([Buffer.from('ffd8', 'hex'), size, Buffer.from('ffd9', 'hex')])
+}
+
+it('keeps a photo of your own, shows it only to your teams, and forgets it when you pick something else', async () => {
+  const { asha, ravi, team } = await chat()
+  const stranger = await s.person('Kabir')
+  const put = (body: Buffer) => s.call('PUT', '/api/me/photo', { cookie: asha.cookie, body, headers: { 'content-type': 'application/octet-stream' } })
+  const first = await put(jpeg(512, 512))
+  expect(first.status).toBe(200)
+  const url = (avatar: string) => `/api/photos/${avatar.slice(6)}`
+  expect((await ravi.as('GET', `/api/teams/${team}`)).body.members.find((m: { userId: string }) => m.userId === asha.id).avatar).toBe(first.body.avatar)
+  const seen = await ravi.as('GET', url(first.body.avatar))
+  expect([seen.status, seen.response.headers['content-type']]).toEqual([200, 'image/jpeg'])
+  expect((await asha.as('GET', url(first.body.avatar))).status).toBe(200)
+  expect((await stranger.as('GET', url(first.body.avatar))).status).toBe(404)
+  expect((await s.call('GET', url(first.body.avatar))).status).toBe(401)
+
+  // A new photo gets a new address, and the old one stops working.
+  const second = await put(jpeg(400, 400))
+  expect(second.body.avatar).not.toBe(first.body.avatar)
+  expect((await ravi.as('GET', url(first.body.avatar))).status).toBe(404)
+  expect((await asha.as('GET', '/api/me/data')).body.profile.photo).toMatch(/^data:image\/jpeg;base64,/)
+
+  // Changing other things keeps it. Choosing a ready-made picture removes it.
+  await asha.as('PATCH', '/api/me', { about: 'Hello' })
+  expect((await asha.as('GET', '/api/me')).body.avatar).toBe(second.body.avatar)
+  await asha.as('PATCH', '/api/me', { avatar: '2' })
+  expect((await asha.as('GET', url(second.body.avatar))).status).toBe(404)
+})
+
+it('refuses photos that are not photos, or are far too big', async () => {
+  const asha = await s.person('Asha')
+  const put = (body: Buffer) => s.call('PUT', '/api/me/photo', { cookie: asha.cookie, body, headers: { 'content-type': 'application/octet-stream' } })
+  for (const bad of [Buffer.from('<svg onload=alert(1)>'), Buffer.from('ffd8', 'hex'), jpeg(20_000, 20_000), jpeg(0, 10), Buffer.from('ffd8ff00ff', 'hex')]) expect((await put(bad)).status).toBe(400)
+  expect((await put(Buffer.concat([jpeg(100, 100), Buffer.alloc(301_000)]))).status).toBe(413)
+  expect((await asha.as('PATCH', '/api/me', { avatar: 'photo:3f0c1a52-1111-4222-8333-444455556666' })).status).toBe(400)
+})
+
+it('says which terms it asks for, so a page from another version can notice', async () => {
+  expect((await s.call('GET', '/api/config')).body.termsVersion).toBe(TERMS_VERSION)
+})
+
+it('lets a whole class sign up at once from one address, but not a flood', async () => {
+  const own = await startTestServer({ limits: true })
+  try {
+    const join = (n: number) => own.call('POST', '/api/auth/sign-up/email', { body: { name: `Pupil ${n}`, email: `pupil${n}@example.test`, password: 'nine lime balloons rise', termsVersion: TERMS_VERSION } })
+    const answers: number[] = []
+    for (let n = 0; n < 42; n++) answers.push((await join(n)).status)
+    expect(answers.filter((a) => a === 200)).toHaveLength(40)
+    expect(answers.slice(40)).toEqual([429, 429])
+    const enter = () => own.call('POST', '/api/auth/sign-in/email', { body: { email: 'pupil1@example.test', password: 'a wrong guess entirely' } })
+    const guesses: number[] = []
+    for (let n = 0; n < 20; n++) guesses.push((await enter()).status)
+    expect(guesses.at(-1)).toBe(429)
+  } finally { await own.stop() }
+}, 60_000)

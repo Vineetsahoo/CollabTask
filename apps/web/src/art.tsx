@@ -44,7 +44,7 @@ export function BalloonArt({ look, shape = 'round', className = '', style }: { l
 export const Special = ({ name, className = '' }: { name: 'goal' | 'gold' | 'airship' | 'bunch' | 'bunch-arch' | 'bunch-corner' | 'bunch-night' | 'bunch-drifting' | 'bunch-big'; className?: string }) => <img src={balloons[name]} alt="" aria-hidden draggable={false} loading="lazy" className={className} />
 
 export const StickerArt = ({ id, className = '' }: { id: Sticker; className?: string }) => <img src={stickers[id]} alt="" draggable={false} width={320} height={320} loading="lazy" className={className} />
-export const avatarUrl = (id: AvatarId) => avatars[id]!
+export const avatarUrl = (id: AvatarId) => id.startsWith('photo:') ? `/api/photos/${id.slice(6)}` : avatars[id]
 export const badgeUrl = (id: string) => badges[id]!
 export const bannerUrl = (id: Banner) => banners[id] ?? skyWide
 

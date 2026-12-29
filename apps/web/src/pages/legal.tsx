@@ -47,7 +47,8 @@ export function Privacy() {
         ['What we keep, and why', <Table head={['What', 'Why']} rows={[
           ['Your name, email and password', 'To sign you in and show your team who you are. The password is stored scrambled, so nobody can read it.'],
           ['Your organisation, status and quiet hours, if you add them', 'To show your team, and to hold alerts back when you asked.'],
-          ['The picture, banner and words on your profile, if you choose any', 'To show your team who you are.'],
+          ['The picture, banner and words on your profile, if you choose any', 'To show your team who you are. A photo of your own is cropped on your device first, which removes where and when it was taken. Only people in your teams can open it, and we delete it when you pick another.'],
+          ['Your camera, only while you take a picture or are in a call with it on', 'Nothing is saved until you press “Use this picture” and save your profile.'],
           ['Faults: what broke, on which kind of page, and a code', 'To find and fix the problem. Names, addresses and anything you wrote are taken out first.'],
           ['Messages, files, tasks, comments, votes, time and everything else you put in', 'To show them to the people you share them with.'],
           ['A history of changes, with who made them', 'So a team can see what happened.'],

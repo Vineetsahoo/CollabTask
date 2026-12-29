@@ -19,7 +19,10 @@ export const FESTIVE = ['lamp', 'lantern', 'colours', 'kite', 'moon', 'snowstar'
 export const BALLOON_SHAPES = [...SHAPES, ...FESTIVE] as const
 export type BalloonShape = (typeof BALLOON_SHAPES)[number]
 export const AVATARS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const
-export type AvatarId = (typeof AVATARS)[number]
+/** One of the ready-made pictures, or their own photo by its address. */
+export type AvatarId = (typeof AVATARS)[number] | `photo:${string}`
+export const PHOTO_SIDE = 512
+export const MAX_PHOTO = 300_000
 export const BANNERS = ['day', 'sunrise', 'kites', 'mountains', 'golden', 'monsoon', 'night', 'aurora'] as const
 export type Banner = (typeof BANNERS)[number]
 /** What a sticker says, for people who can't see it and for alerts. */
@@ -223,6 +226,8 @@ export const recoveryInput = z.object({ password: z.string().min(1, 'Enter your 
 export const recoverInput = z.object({ email: z.email('Enter your email address.').max(254), code: z.string().trim().min(1, 'Enter your recovery code.').max(60), password: z.string().max(PASSWORD_MAX * 4) })
 
 export interface AppConfig {
+  /** The terms this server asks people to accept. A page from another version can notice, and say so. */
+  termsVersion: string
   /** True when invite links point at this computer, so other devices cannot open them. */
   localOnly: boolean
   /** Who runs this copy, for the privacy policy and terms. Null until they fill it in. */

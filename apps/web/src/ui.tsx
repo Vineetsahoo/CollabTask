@@ -69,7 +69,7 @@ export const Avatar = ({ name, id, picture, online, className = 'size-10' }: { n
   const all = faces.use(), face = picture ?? (id ? all[id] : null)
   return (
   <span aria-hidden style={{ backgroundColor: face ? undefined : colorOf(name) }} className={`relative grid shrink-0 place-items-center rounded-full text-sm font-bold text-deep ${className}`}>
-    {face ? <img src={avatarUrl(face)} alt="" draggable={false} className="size-full" /> : initials(name)}
+    {face ? <img src={avatarUrl(face)} alt="" draggable={false} className="size-full rounded-full object-cover" /> : initials(name)}
     {online && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-[#1fae54] ring-2 ring-panel" />}
   </span>
   )

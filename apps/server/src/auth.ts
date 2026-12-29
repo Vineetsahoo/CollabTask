@@ -81,7 +81,9 @@ export function createAuth({ env, db, disconnect, rateLimit }: Options) {
         },
       },
     },
-    rateLimit: { enabled: rateLimit, customRules: { '/delete-user': { window: 60, max: 5 } } },
+    // Counted for each internet address, and a whole class or office can share one. The library's own limit of
+    // 3 in 10 seconds would turn most of them away. Signing in keeps the same speed over a minute, but allows a rush.
+    rateLimit: { enabled: rateLimit, customRules: { '/sign-up/email': { window: 3600, max: 40 }, '/sign-in/email': { window: 60, max: 18 }, '/delete-user': { window: 60, max: 5 } } },
     // app.ts always sets the x-client-ip header itself, so a visitor cannot fake their address.
     advanced: {
       ipAddress: { ipAddressHeaders: ['x-client-ip'] },

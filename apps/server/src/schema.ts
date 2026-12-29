@@ -6,6 +6,8 @@ const time = (name: string) => timestamp(name, { withTimezone: true })
 const createdAt = () => time('created_at').notNull().defaultNow()
 const updatedAt = () => time('updated_at').notNull().defaultNow().$onUpdate(() => new Date())
 
+const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
+
 // Accounts: the shape of these four tables is set by Better Auth.
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -188,7 +190,6 @@ export const reaction = pgTable('reaction', {
   emoji: text('emoji').notNull(),
 }, (t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] }), index().on(t.userId)])
 
-const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 /** Belongs to a message or a task once attached. Until then only the person who sent it can open it. */
 export const file = pgTable('file', {
   id: id(),
@@ -502,3 +503,11 @@ export const formEntry = pgTable('form_entry', {
   wantedOn: date('wanted_on'),
   createdAt: createdAt(),
 }, (t) => [index().on(t.projectId, t.createdAt)])
+
+/** A profile picture people took or chose themselves. One each. */
+export const photo = pgTable('photo', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  id: uuid('id').notNull().unique().defaultRandom(),
+  data: bytes('data').notNull(),
+  createdAt: time('created_at').notNull().defaultNow(),
+})

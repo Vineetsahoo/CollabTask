@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { AppConfig } from '@collabtask/shared'
+import { TERMS_VERSION, type AppConfig } from '@collabtask/shared'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
@@ -23,6 +23,7 @@ import { historyRoutes } from './history.ts'
 import { clockRoutine } from './clock.ts'
 import { createLive } from './live.ts'
 import { meRoutes } from './me.ts'
+import { photoRoutes } from './photos.ts'
 import { planRoutes } from './planning.ts'
 import { createReport, problemRoutes, scrub } from './problems.ts'
 import { projectRoutes } from './projects.ts'
@@ -142,6 +143,7 @@ export async function buildApp({ env, db, sendPush, limits = true, log = false }
   })
 
   app.get('/api/config', { config: { public: true } }, (): AppConfig => ({
+    termsVersion: TERMS_VERSION,
     localOnly: LOCAL_HOSTS.includes(new URL(env.PUBLIC_URL).hostname),
     operator: env.OPERATOR_NAME ?? null,
     contact: env.CONTACT_EMAIL ?? null,
@@ -162,6 +164,7 @@ export async function buildApp({ env, db, sendPush, limits = true, log = false }
   taskRoutes(app, db, live)
   insightRoutes(app, db, live)
   meRoutes(app, db, live)
+  photoRoutes(app, db, live)
   recoveryRoutes(app, db, live)
   alertRoutes(app, db, alerts)
   talkRoutes(app, db, live)
