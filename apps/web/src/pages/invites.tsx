@@ -40,7 +40,7 @@ function Share({ invite, teamName, qr }: { invite: Invite; teamName: string; qr:
   const { data: config } = useQuery(configQuery)
   const alt = `QR code to join ${teamName}`
   return (
-    <section aria-label="Share this invite" className="grid gap-8 rounded-3xl bg-white p-5 sm:p-8 lg:grid-cols-[18rem_1fr]">
+    <section aria-label="Share this invite" className="grid gap-8 rounded-3xl bg-panel p-5 sm:p-8 lg:grid-cols-[18rem_1fr]">
       <img src={qr} alt={alt} width={288} height={288} className="aspect-square w-full max-w-72 rounded-2xl" />
       <div className="min-w-0 space-y-5">
         <Copyable label="Link" value={invite.url} />
@@ -58,7 +58,7 @@ function Share({ invite, teamName, qr }: { invite: Invite; teamName: string; qr:
           <p className="rounded-2xl bg-lime-soft px-3.5 py-3">This only works on this computer for now, because CollabTask isn't online yet. Phones and other computers can't open it.</p>
         )}
       </div>
-      <dialog ref={full} aria-label={alt} className="m-0 h-dvh max-h-none w-screen max-w-none bg-white p-5 text-ink">
+      <dialog ref={full} aria-label={alt} className="m-0 h-dvh max-h-none w-screen max-w-none bg-panel p-5 text-ink">
         <div className="flex h-full flex-col items-center justify-center gap-6 text-center">
           <h2 className="text-4xl break-words sm:text-6xl">Join {teamName}</h2>
           <img src={qr} alt={alt} className="aspect-square min-h-0 w-[min(80vw,60dvh)]" />
@@ -73,7 +73,7 @@ function Share({ invite, teamName, qr }: { invite: Invite; teamName: string; qr:
 function NewInvite({ onCreate, busy }: { onCreate: (input: Partial<CreateInviteInput>) => void; busy: boolean }) {
   const select = `${INPUT} mt-1.5 font-normal`
   return (
-    <details className="group mt-3 rounded-3xl bg-white">
+    <details className="group mt-3 rounded-3xl bg-panel">
       <summary className="rounded-2xl px-5 py-4 font-bold">Make an invite with different rules</summary>
       <form
         className="grid gap-5 px-5 pb-5 sm:grid-cols-3"
@@ -137,7 +137,7 @@ export function Invites() {
         <Share key={current.id} invite={current} teamName={name} qr={qr(current)} />
       ) : (
         !invites.isError && (
-          <div className="rounded-3xl bg-white p-8">
+          <div className="rounded-3xl bg-panel p-8">
             <p className="text-lg">You have no open invites.</p>
             <Button className="mt-4" disabled={create.isPending} onClick={() => create.mutate({})}>Create a QR code and link</Button>
           </div>
@@ -146,7 +146,7 @@ export function Invites() {
       <NewInvite busy={create.isPending} onCreate={(input) => create.mutate(input)} />
 
       {all.length > 0 && (
-        <section aria-labelledby="all-invites" className="mt-3 rounded-3xl bg-white p-5 sm:p-7">
+        <section aria-labelledby="all-invites" className="mt-3 rounded-3xl bg-panel p-5 sm:p-7">
           <h2 id="all-invites" className="text-2xl">All invites</h2>
           <ul className="mt-2 divide-y divide-line">
             {all.map((i) => (

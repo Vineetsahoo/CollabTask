@@ -57,11 +57,11 @@ export function useRecorder(onDone: (file: File) => void) {
     </>
   )
   const bar = on && (
-    <div role="group" aria-label={`Recording your ${on.kind}`} className="settle on-sky mb-2 flex min-h-14 items-center gap-2 rounded-full bg-ink pr-1.5 pl-5 text-white">
-      <span aria-hidden className="size-3 shrink-0 rounded-full bg-coral" />
+    <div role="group" aria-label={`Recording your ${on.kind}`} className="settle on-sky mb-2 flex min-h-14 items-center gap-2 rounded-full bg-solid pr-1.5 pl-5 text-white">
+      <span aria-hidden className="size-3 shrink-0 rounded-full bg-coral text-deep" />
       <p className="min-w-0 flex-1 truncate pl-1 font-semibold">Recording your {on.kind} <span className="tabular-nums">{time(on.seconds)}</span><span className="text-white/75 max-sm:hidden"> of {time(LIMIT[on.kind])}</span></p>
       <button type="button" aria-label="Throw the recording away" title="Throw it away" onClick={() => running.current?.stop(false)} className="press grid size-11 place-items-center rounded-full bg-white/15 hover:bg-white/25"><X aria-hidden className="size-5" /></button>
-      <button type="button" onClick={() => running.current?.stop(true)} className="press flex min-h-11 items-center gap-2 rounded-full bg-lime px-5 font-bold text-ink hover:bg-white"><Square aria-hidden className="size-4 fill-current" />Stop</button>
+      <button type="button" onClick={() => running.current?.stop(true)} className="press flex min-h-11 items-center gap-2 rounded-full bg-lime px-5 font-bold text-deep hover:bg-white"><Square aria-hidden className="size-4 fill-current" />Stop</button>
     </div>
   )
   return { items, bar }
@@ -78,5 +78,5 @@ export function Player({ src, name, sound }: { src: string; name: string; sound:
       el.currentTime = 1e7
     },
   } as const
-  return sound ? <audio {...props} className="h-12 w-80 max-w-full" /> : <video {...props} playsInline className="max-h-80 w-md max-w-full rounded-2xl bg-ink" />
+  return sound ? <audio {...props} className="h-12 w-80 max-w-full" /> : <video {...props} playsInline className="max-h-80 w-md max-w-full rounded-2xl bg-solid" />
 }

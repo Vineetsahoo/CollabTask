@@ -9,7 +9,7 @@ import { api, calendarQuery, projectsQuery, queries } from '../api.ts'
 import { addDays, clock, isLate, localDay, longDayName, plural } from '../format.ts'
 import { newTask, useTaskLink, useTeam } from '../state.ts'
 import { TaskLine } from '../task.tsx'
-import { BALLOONS, Button, Failed, INPUT, Loading, Page, useAct } from '../ui.tsx'
+import { MiniBalloon, Button, Failed, INPUT, Loading, Page, useAct } from '../ui.tsx'
 
 const monthOf = (day: string) => `${day.slice(0, 7)}-01`
 /** Whole weeks, Monday first, that cover a month. */
@@ -41,8 +41,8 @@ function Day({ day, month, tasks, events, canEdit, onAdd }: { day: string; month
   const { ref, isDropTarget } = useDroppable({ id: day })
   const today = day === localDay()
   return (
-    <li ref={ref} aria-label={longDayName(day)} className={`group flex min-h-32 min-w-0 flex-col gap-1 rounded-2xl p-1.5 transition-colors ${isDropTarget ? 'bg-lime-soft' : today ? 'bg-white ring-3 ring-sky ring-inset' : day.slice(0, 7) === month.slice(0, 7) ? 'bg-white' : 'bg-white/45'}`}>
-      <div className="flex min-h-7 items-center justify-between pl-1.5"><span className={today ? 'font-extrabold' : 'font-bold text-soft'}>{Number(day.slice(8))}</span>{canEdit && <button type="button" aria-label={`New task due ${longDayName(day)}`} onClick={onAdd} className="press grid size-7 place-items-center rounded-lg opacity-0 group-hover:opacity-100 hover:bg-lime focus-visible:opacity-100"><Plus aria-hidden className="size-4" /></button>}</div>
+    <li ref={ref} aria-label={longDayName(day)} className={`group flex min-h-32 min-w-0 flex-col gap-1 rounded-2xl p-1.5 transition-colors ${isDropTarget ? 'bg-lime-soft' : today ? 'bg-panel ring-3 ring-sky ring-inset' : day.slice(0, 7) === month.slice(0, 7) ? 'bg-panel' : 'bg-panel/45'}`}>
+      <div className="flex min-h-7 items-center justify-between pl-1.5"><span className={today ? 'font-extrabold' : 'font-bold text-soft'}>{Number(day.slice(8))}</span>{canEdit && <button type="button" aria-label={`New task due ${longDayName(day)}`} onClick={onAdd} className="press grid size-7 place-items-center rounded-lg opacity-0 group-hover:opacity-100 hover:bg-lime hover:text-deep focus-visible:opacity-100"><Plus aria-hidden className="size-4" /></button>}</div>
       <ul className="space-y-1">
         {events.map((e) => <li key={e.messageId}><EventLink e={e} className="block rounded-lg bg-sky px-2 py-1 text-sm leading-tight text-white" /></li>)}
         {tasks.slice(0, 5).map((t) => <Chip key={t.id} task={t} canEdit={canEdit} />)}
@@ -62,7 +62,7 @@ export function Month({ month, setMonth, tasks, events = [], canEdit, projectId,
   const on = (day: string) => ({ tasks: tasks.filter((t) => t.dueOn === day), events: events.filter((e) => localDay(new Date(e.startsAt)) === day) })
   const go = (n: number) => { const [y, m] = month.split('-').map(Number) as [number, number]; setMonth(localDay(new Date(y, m - 1 + n, 1))) }
   const busy = days.filter((d) => d.slice(0, 7) === month.slice(0, 7)).map((d) => ({ day: d, ...on(d) })).filter((d) => d.tasks.length || d.events.length)
-  const step = 'press grid size-11 place-items-center rounded-full bg-white hover:bg-haze'
+  const step = 'press grid size-11 place-items-center rounded-full bg-panel hover:bg-haze'
   return (
     <section aria-label="Calendar">
       <div className="mb-3 flex items-center gap-2">
@@ -87,13 +87,13 @@ export function Month({ month, setMonth, tasks, events = [], canEdit, projectId,
       </div>
       <div className="space-y-3 sm:hidden">
         {busy.map((d) => (
-          <section key={d.day} aria-label={longDayName(d.day)} className="rounded-3xl bg-white p-3">
+          <section key={d.day} aria-label={longDayName(d.day)} className="rounded-3xl bg-panel p-3">
             <h3 className="px-2 pb-1 text-xl font-extrabold tracking-tight">{longDayName(d.day)}</h3>
             {d.events.map((e) => <EventLink key={e.messageId} e={e} className="mb-1 block rounded-2xl bg-sky px-3.5 py-3 text-white" />)}
             <ul>{d.tasks.map((t) => <TaskLine key={t.id} task={t} where canEdit={canEdit} />)}</ul>
           </section>
         ))}
-        {!busy.length && <p className="rounded-3xl bg-white p-6 text-center text-soft">Nothing is due this month.</p>}
+        {!busy.length && <p className="rounded-3xl bg-panel p-6 text-center text-soft">Nothing is due this month.</p>}
       </div>
     </section>
   )
@@ -115,7 +115,7 @@ export function TeamCalendar() {
     <Page
       title="Calendar" wide action={
         <div className="flex flex-wrap items-center gap-2">
-          {chosen ? <img src={BALLOONS[chosen.look]} alt="" className="h-9 w-auto" /> : <CalendarDays aria-hidden className="text-soft" />}
+          {chosen ? <MiniBalloon look={chosen.look} shape={chosen.shape} /> : <CalendarDays aria-hidden className="text-soft" />}
           <select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} w-auto!`}><option value="">Everything</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           {team.role !== 'guest' && <Button onClick={() => newTask.set({ projectId: projectId || undefined })}>New task</Button>}
         </div>

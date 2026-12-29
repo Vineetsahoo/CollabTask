@@ -8,7 +8,7 @@ import { api, ApiError, auth, channelsQuery, pageQuery, pagesQuery, projectsQuer
 import { MarkButtons, useMarks, Words } from '../compose.tsx'
 import { clock, longDayName, localDay, when } from '../format.ts'
 import { useParam, useTeam } from '../state.ts'
-import { BALLOONS, Button, ButtonLink, ConfirmButton, Dialog, Empty, ErrorNote, Failed, Field, INPUT, Loading, Page, useAct } from '../ui.tsx'
+import { MiniBalloon, Button, ButtonLink, ConfirmButton, Dialog, Empty, ErrorNote, Failed, Field, INPUT, Loading, Page, useAct } from '../ui.tsx'
 
 export function NewPage({ team, place, onClose }: { team: TeamDetail; place?: string; onClose: () => void }) {
   const navigate = useNavigate()
@@ -60,10 +60,10 @@ export function Pages() {
       }
     >
       {!shown.length ? <Empty title={here ? `No pages in ${here} yet` : 'No pages yet'}><p>A page is for anything longer than a message: a plan, a packing list, meeting notes. Everyone in the group or project can write in it.</p>{maker && <Button onClick={() => setMaking(true)}>Start a page</Button>}</Empty> : (
-        <ul className="rounded-3xl bg-white p-3 sm:p-4">
+        <ul className="rounded-3xl bg-panel p-3 sm:p-4">
           {shown.map((p) => {
-            const look = projects.find((x) => x.id === p.place.id)?.look
-            return <li key={p.id} className="settle"><Link to={`/t/${team.id}/pages/${p.id}`} className="flex min-h-16 items-center gap-4 rounded-2xl px-3 py-2 hover:bg-mist"><NotebookText aria-hidden className="size-6 shrink-0" /><span className="min-w-0 flex-1"><strong className="block text-lg leading-snug break-words">{p.title}</strong><span className="flex items-center gap-1.5 text-soft">{p.place.kind === 'group' ? <Hash aria-hidden className="size-4 shrink-0" /> : look && <img src={BALLOONS[look]} alt="" className="h-5 w-auto" />}<span className="truncate">{p.place.name}</span></span></span><span className="shrink-0 text-right text-sm text-soft">{when(p.editedAt)}<span className="block max-sm:hidden">{p.editedBy ?? 'Someone who left'}</span></span></Link></li>
+            const home = projects.find((x) => x.id === p.place.id)
+            return <li key={p.id} className="settle"><Link to={`/t/${team.id}/pages/${p.id}`} className="flex min-h-16 items-center gap-4 rounded-2xl px-3 py-2 hover:bg-mist"><NotebookText aria-hidden className="size-6 shrink-0" /><span className="min-w-0 flex-1"><strong className="block text-lg leading-snug break-words">{p.title}</strong><span className="flex items-center gap-1.5 text-soft">{p.place.kind === 'group' ? <Hash aria-hidden className="size-4 shrink-0" /> : home && <MiniBalloon look={home.look} shape={home.shape} />}<span className="truncate">{p.place.name}</span></span></span><span className="shrink-0 text-right text-sm text-soft">{when(p.editedAt)}<span className="block max-sm:hidden">{p.editedBy ?? 'Someone who left'}</span></span></Link></li>
           })}
         </ul>
       )}
@@ -97,11 +97,11 @@ function Sheet({ p }: { p: PageDetail }) {
     <article className="max-w-4xl">
       <title>{`${p.title} | CollabTask`}</title>
       <div className="mb-3 flex flex-wrap items-center gap-2 pt-1">
-        <Link to={`${base}/pages`} className="press flex min-h-11 items-center gap-2 rounded-full pr-4 pl-2 font-bold hover:bg-white"><ArrowLeft aria-hidden />Pages</Link>
+        <Link to={`${base}/pages`} className="press flex min-h-11 items-center gap-2 rounded-full pr-4 pl-2 font-bold hover:bg-panel"><ArrowLeft aria-hidden />Pages</Link>
         <span className="mr-auto min-w-0 truncate text-soft">{p.place.name}</span>
         {!editing && <><Button look="bare" onClick={() => setLooking(true)}><History aria-hidden className="size-5" />Earlier versions</Button>{p.canEdit && <Button onClick={() => setEdit('1')}><Pencil aria-hidden className="size-5" />Edit</Button>}</>}
       </div>
-      <div className="rounded-3xl bg-white p-5 sm:p-10">
+      <div className="rounded-3xl bg-panel p-5 sm:p-10">
         {editing ? <Editor p={p} onDone={() => setEdit(null)} /> : (
           <>
             <h1 className="text-4xl break-words sm:text-5xl">{p.title}</h1>
@@ -153,9 +153,9 @@ function Editor({ p, onDone }: { p: PageDetail; onDone: () => void }) {
       <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} className="w-full rounded-2xl bg-transparent text-4xl font-extrabold tracking-tight sm:text-5xl" />
       {p.version > start.version && <p role="status" className="rounded-2xl bg-lime-soft px-4 py-2.5">{p.editedBy ?? 'Someone'} just saved a change. Yours will be added to it.</p>}
       <div className="sticky top-14 z-10 flex flex-wrap items-center gap-1 rounded-full bg-mist p-1 lg:top-3">
-        <button type="button" onClick={() => marks.lines('## ')} className="press min-h-10 rounded-full px-3.5 font-extrabold hover:bg-white">Heading</button>
-        <MarkButtons marks={marks} className="press grid size-10 place-items-center rounded-full hover:bg-white" />
-        <button type="button" onClick={() => marks.lines('- [ ] ')} className="press min-h-10 rounded-full px-3.5 font-bold hover:bg-white">To-do</button>
+        <button type="button" onClick={() => marks.lines('## ')} className="press min-h-10 rounded-full px-3.5 font-extrabold hover:bg-panel">Heading</button>
+        <MarkButtons marks={marks} className="press grid size-10 place-items-center rounded-full hover:bg-panel" />
+        <button type="button" onClick={() => marks.lines('- [ ] ')} className="press min-h-10 rounded-full px-3.5 font-bold hover:bg-panel">To-do</button>
       </div>
       <textarea
         ref={area} aria-label="Page" value={body} onChange={(e) => setBody(e.target.value)} maxLength={20_000} autoFocus placeholder="Write here. Type a task's short name, like FAIR-3, to show it live."

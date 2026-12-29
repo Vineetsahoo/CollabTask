@@ -7,19 +7,22 @@ import { Link, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import type { Status } from '@collabtask/shared'
 import { clock, localDay, when } from './format.ts'
-import coral from './assets/balloon-coral.webp'
-import lime from './assets/balloon-lime.webp'
-import white from './assets/balloon-white.webp'
+import type { AvatarId, BalloonShape, Look as BalloonLook } from '@collabtask/shared'
+import { avatarUrl, BalloonArt, faces } from './art.tsx'
 import plane from './assets/plane.webp'
+import puffChat from './assets/puff/chat.webp'
+import puffSearch from './assets/puff/search.webp'
+import puffTasks from './assets/puff/tasks.webp'
+import sleepy from './assets/stickers/lift/goodnight.webp'
 
 const BUTTON = 'press inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-bold whitespace-nowrap disabled:opacity-60'
 const LOOKS = {
-  main: 'bg-ink text-white hover:bg-ink-soft',
-  bright: 'bg-lime text-ink hover:bg-white',
-  quiet: 'bg-white text-ink ring-1 ring-inset ring-line hover:bg-mist',
+  main: 'bg-solid text-white hover:bg-solid-soft',
+  bright: 'bg-lime text-deep hover:bg-white',
+  quiet: 'bg-panel text-ink ring-1 ring-inset ring-line hover:bg-mist',
   bare: 'text-ink hover:bg-haze',
   glass: 'bg-white/15 text-white hover:bg-white/25',
-  danger: 'bg-brick text-white hover:bg-ink',
+  danger: 'bg-danger text-white hover:bg-solid',
 }
 type Look = { look?: keyof typeof LOOKS }
 
@@ -30,7 +33,7 @@ export const ButtonLink = ({ look = 'main', className = '', ...props }: Componen
   <Link className={`${BUTTON} ${LOOKS[look]} ${className}`} {...props} />
 )
 
-export const INPUT = 'min-h-11 w-full rounded-2xl bg-white px-4 ring-1 ring-inset ring-line placeholder:text-soft'
+export const INPUT = 'min-h-11 w-full rounded-2xl bg-panel px-4 ring-1 ring-inset ring-field placeholder:text-soft'
 
 export function Field({ label, hint, ...props }: ComponentProps<'input'> & { label: string; hint?: string }) {
   const id = useId()
@@ -50,7 +53,8 @@ export const Loading = ({ label = 'Loading' }: { label?: string }) => {
   // A server that has been asleep needs up to a minute. Without a word, that looks broken.
   const [long, setLong] = useState(false)
   useEffect(() => { const t = setTimeout(() => setLong(true), 5000); return () => clearTimeout(t) }, [])
-  return <p role="status" className="p-8 text-soft">{long ? 'Waking CollabTask up. After a quiet spell this can take a minute…' : `${label}…`}</p>
+  if (!long) return <p role="status" className="p-8 text-soft">{label}…</p>
+  return <div role="status" className="settle flex items-center gap-5 p-8"><img src={sleepy} alt="" width={320} height={320} className="size-24 shrink-0" /><p className="max-w-xs text-soft"><strong className="block text-lg text-ink">Waking CollabTask up</strong>After a quiet spell this can take a minute.</p></div>
 }
 
 const initials = (name: string) => {
@@ -60,20 +64,23 @@ const initials = (name: string) => {
 // The same person always gets the same colour.
 const COLORS = ['#a9c7ff', '#c5f82a', '#ffb09e', '#ffd84a', '#cdb8ff', '#8fe6d0']
 const colorOf = (name: string) => COLORS[[...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length]
-export const Avatar = ({ name, online, className = 'size-10' }: { name: string; online?: boolean; className?: string }) => (
-  <span aria-hidden style={{ backgroundColor: colorOf(name) }} className={`relative grid shrink-0 place-items-center rounded-full text-sm font-bold text-ink ${className}`}>
-    {initials(name)}
-    {online && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-[#1fae54] ring-2 ring-white" />}
+/** Give the id where you have it, so their own picture shows. */
+export const Avatar = ({ name, id, picture, online, className = 'size-10' }: { name: string; id?: string | null; picture?: AvatarId | null; online?: boolean; className?: string }) => {
+  const all = faces.use(), face = picture ?? (id ? all[id] : null)
+  return (
+  <span aria-hidden style={{ backgroundColor: face ? undefined : colorOf(name) }} className={`relative grid shrink-0 place-items-center rounded-full text-sm font-bold text-deep ${className}`}>
+    {face ? <img src={avatarUrl(face)} alt="" draggable={false} className="size-full" /> : initials(name)}
+    {online && <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-[#1fae54] ring-2 ring-panel" />}
   </span>
-)
+  )
+}
 export const TeamBadge = ({ name, color, className = 'size-10 rounded-xl' }: { name: string; color: string; className?: string }) => (
-  <span aria-hidden style={{ backgroundColor: color }} className={`grid shrink-0 place-items-center font-extrabold text-ink ${className}`}>{initials(name)}</span>
+  <span aria-hidden style={{ backgroundColor: color }} className={`grid shrink-0 place-items-center font-extrabold text-deep ${className}`}>{initials(name)}</span>
 )
 
-export const BALLOONS = { coral, lime, white }
-export const Balloon = ({ look }: { look: keyof typeof BALLOONS }) => (
-  <div className="bal" aria-hidden><img src={BALLOONS[look]} alt="" width={417} height={560} /><div className="str" /></div>
-)
+export const Balloon = ({ look, shape }: { look: BalloonLook; shape?: BalloonShape }) => <div className="bal" aria-hidden><BalloonArt look={look} shape={shape} /><div className="str" /></div>
+/** The same balloon, small, next to a project's name. */
+export const MiniBalloon = ({ look, shape }: { look: BalloonLook; shape?: BalloonShape }) => <span className="mini"><BalloonArt look={look} shape={shape} /></span>
 
 export const Tick = ({ done, label, onChange, disabled }: { done: boolean; label: string; onChange: () => void; disabled?: boolean }) => (
   <button type="button" role="checkbox" aria-checked={done} aria-label={label} disabled={disabled} onClick={onChange} className="tick">
@@ -83,7 +90,7 @@ export const Tick = ({ done, label, onChange, disabled }: { done: boolean; label
 
 export const Logo = () => (
   <span className="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-[-0.035em] [font-stretch:112%]">
-    <img src="/icon.svg" alt="" width={32} height={32} className="size-8" />CollabTask
+    <svg aria-hidden viewBox="0 0 32 32" className="size-8"><path className="fill-solid" d="M12 2h8a12 12 0 0 1 0 24h-6l-7 5 1-6.700A12 12 0 0 1 12 2z" /><path d="M10 14l4.500 4.500L22 10" fill="none" className="stroke-lime" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg>CollabTask
   </span>
 )
 
@@ -134,19 +141,20 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
   }, [pathname])
   return <nav ref={nav} aria-label={label} className="scroll-thin flex gap-1 overflow-x-auto rounded-full bg-haze p-1">{children}</nav>
 }
-export const TAB = 'press flex min-h-10 shrink-0 items-center rounded-full px-4 font-bold text-ink-soft hover:bg-white/60 aria-[current]:bg-white aria-[current]:text-ink'
+export const TAB = 'press flex min-h-10 shrink-0 items-center rounded-full px-4 font-bold text-ink-soft hover:bg-panel/60 aria-[current]:bg-panel aria-[current]:text-ink'
 
 export const Count = ({ n, label }: { n: number; label: string }) =>
-  n ? <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-coral px-1.5 text-sm font-extrabold text-ink"><span className="sr-only">{label} </span>{n > 99 ? '99+' : n}</span> : null
+  n ? <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-coral px-1.5 text-sm font-extrabold text-deep"><span className="sr-only">{label} </span>{n > 99 ? '99+' : n}</span> : null
 
 export const Failed = ({ error, retry }: { error: Error; retry: () => void }) => (
   <div className="max-w-xl space-y-4 p-6"><ErrorNote>{error.message}</ErrorNote><Button onClick={retry}>Try again</Button></div>
 )
 
 /** Nothing here yet: say what goes here and how to start. */
-export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => (
-  <div className="rounded-3xl bg-white px-6 py-12 text-center">
-    <img src={plane} alt="" width={1100} height={593} className="mx-auto mb-6 w-52" />
+const EMPTY_ART = { plane, chat: puffChat, tasks: puffTasks, search: puffSearch }
+export const Empty = ({ title, art = 'plane', children }: { title: string; art?: keyof typeof EMPTY_ART; children?: ReactNode }) => (
+  <div className="rounded-3xl bg-panel px-6 py-12 text-center">
+    <img src={EMPTY_ART[art]} alt="" className={`mx-auto mb-6 ${art === 'plane' ? 'w-52' : 'w-64'}`} />
     <h2 className="text-2xl">{title}</h2>
     <div className="mx-auto mt-3 max-w-md space-y-5 text-soft">{children}</div>
   </div>
@@ -176,7 +184,7 @@ export function useAct<T = void>(done?: string) {
   })
 }
 
-export const Dialog = ({ title, onClose, side, children }: { title: string; onClose: () => void; side?: boolean; children: ReactNode }) => {
+export const Dialog = ({ title, hideTitle, onClose, side, children }: { title: string; /** For a window that shows its name in its own way. */ hideTitle?: boolean; onClose: () => void; side?: boolean; children: ReactNode }) => {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useLayoutEffect(() => {
@@ -189,13 +197,13 @@ export const Dialog = ({ title, onClose, side, children }: { title: string; onCl
       ref={ref} aria-labelledby={id} onClose={onClose}
       onClick={(e) => e.target === ref.current && ref.current?.close()}
       className={side
-        ? 'side scroll-thin m-0 ml-auto h-dvh max-h-none w-[min(46rem,100vw)] max-w-none overflow-y-auto bg-white text-ink sm:rounded-l-4xl'
-        : 'scroll-thin m-auto max-h-[90dvh] w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto rounded-4xl bg-white text-ink'}
+        ? 'side scroll-thin m-0 ml-auto h-dvh max-h-none w-[min(46rem,100vw)] max-w-none overflow-y-auto bg-panel text-ink sm:rounded-l-4xl'
+        : 'scroll-thin m-auto max-h-[90dvh] w-[min(34rem,calc(100vw-1.5rem))] overflow-y-auto rounded-4xl bg-panel text-ink'}
     >
       <div className="p-5 sm:p-7">
-        <header className="mb-5 flex items-start justify-between gap-4">
-          <h2 id={id} className="text-2xl break-words sm:text-3xl">{title}</h2>
-          <form method="dialog"><button aria-label="Close" className="press -mt-1 -mr-2 grid size-11 place-items-center rounded-full hover:bg-mist"><X aria-hidden /></button></form>
+        <header className={`mb-5 flex items-start justify-between gap-4 ${hideTitle ? 'relative z-10 h-11' : ''}`}>
+          <h2 id={id} className={hideTitle ? 'sr-only' : 'text-2xl break-words sm:text-3xl'}>{title}</h2>
+          <form method="dialog" className="ml-auto"><button aria-label="Close" className={`press -mt-1 -mr-2 grid size-11 place-items-center rounded-full hover:bg-mist ${hideTitle ? 'bg-panel' : ''}`}><X aria-hidden /></button></form>
         </header>
         {children}
       </div>
@@ -215,7 +223,7 @@ export function ConfirmButton({ title, detail, action, onConfirm, children, ...p
   return (
     <>
       <Button {...props} onClick={() => dialog.current?.showModal()}>{children}</Button>
-      <dialog ref={dialog} aria-labelledby={id} className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-4xl bg-white p-7 text-ink">
+      <dialog ref={dialog} aria-labelledby={id} className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-4xl bg-panel p-7 text-ink">
         <h2 id={id} className="text-2xl">{title}</h2>
         <p className="mt-3 text-soft">{detail}</p>
         <form method="dialog" className="mt-6 flex justify-end gap-2">

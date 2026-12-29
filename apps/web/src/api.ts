@@ -13,7 +13,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Set while signing out. Anything still on the page then waits, instead of asking as nobody. */
+export const leaving = { now: false }
+
 export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  if (leaving.now) return new Promise(() => {})
   const response = await fetch(`/api${path}`, {
     method,
     ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),

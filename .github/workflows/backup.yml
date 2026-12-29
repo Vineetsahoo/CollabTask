@@ -1,0 +1,41 @@
+# Every night at 2:12 am in India. Kept for 30 days. Needs two repository secrets, explained in the README.
+name: Backup
+on:
+  schedule: [{ cron: '42 20 * * *' }]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      check:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: check }
+        ports: ['5434:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+      CHECK_URL: postgres://postgres:check@localhost:5434/postgres
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Stop here until the secrets are set
+        id: ready
+        run: |
+          if [ -n "$DATABASE_URL" ] && [ -n "$BACKUP_PASSWORD" ]; then echo 'yes=1' >> "$GITHUB_OUTPUT"
+          else echo '::warning::No backup was made. Add BACKUP_DATABASE_URL and BACKUP_PASSWORD to the repository secrets.'; fi
+      # The copy must be made by the same version as the database.
+      - name: Copy, try it, lock it
+        if: steps.ready.outputs.yes
+        run: |
+          docker run --rm --network host -v "$PWD:/work" -w /work -e DATABASE_URL -e BACKUP_PASSWORD -e CHECK_URL postgres:17-alpine \
+            sh -c 'apk add --no-cache -q bash gnupg && bash scripts/backup.sh collabtask'
+          sudo chown "$USER" collabtask.gpg
+      # This repository is public, so others can download this file too. Without the password it is unreadable.
+      - uses: actions/upload-artifact@v7
+        if: steps.ready.outputs.yes
+        with: { name: collabtask-backup, path: collabtask.gpg, retention-days: 30, if-no-files-found: error }

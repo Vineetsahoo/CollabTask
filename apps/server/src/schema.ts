@@ -1,4 +1,4 @@
-import type { ActivityKind, Alerts, Answer, ChannelKind, ColumnKind, FieldKind, Forwarded, LinkKind, Look, MessageKind, NotificationKind, Priority, Repeat, Role, RuleInput, Sprint, TaskType, TemplateData } from '@collabtask/shared'
+import type { ActivityKind, Alerts, Answer, AvatarId, BalloonShape, Banner, ChannelKind, ColumnKind, FieldKind, Forwarded, LinkKind, Look, MessageKind, NotificationKind, Priority, Repeat, Role, RuleInput, Sprint, Sticker, TaskType, TemplateData } from '@collabtask/shared'
 import { sql } from 'drizzle-orm'
 import { type AnyPgColumn, bigserial, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
@@ -25,6 +25,11 @@ export const user = pgTable('user', {
   timeZone: text('time_zone').notNull().default('UTC'),
   /** When they left, the last time they were gone for a while. */
   awayFrom: time('away_from'),
+  /** One of the ready-made pictures. Without one, their initials show. */
+  avatar: text('avatar').$type<AvatarId>(),
+  banner: text('banner').$type<Banner>().notNull().default('day'),
+  jobTitle: text('job_title').notNull().default(''),
+  about: text('about').notNull().default(''),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
@@ -169,6 +174,7 @@ export const message = pgTable('message', {
   checkinId: uuid('checkin_id').references((): AnyPgColumn => checkin.id, { onDelete: 'set null' }),
   forwarded: jsonb('forwarded').$type<Forwarded>(),
   body: text('body').notNull(),
+  sticker: text('sticker').$type<Sticker>(),
   mentions: text('mentions').array().notNull().default(sql`'{}'`),
   pinned: boolean('pinned').notNull().default(false),
   createdAt: createdAt(),
@@ -205,6 +211,7 @@ export const project = pgTable('project', {
   name: text('name').notNull(),
   key: text('key').notNull(),
   look: text('look').$type<Look>().notNull(),
+  shape: text('shape').$type<BalloonShape>().notNull().default('round'),
   lastNumber: integer('last_number').notNull().default(0),
   createdBy: person('created_by'),
   createdAt: createdAt(),

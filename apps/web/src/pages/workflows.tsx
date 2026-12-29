@@ -42,7 +42,7 @@ function RuleRow({ r }: { r: Rule }) {
   const trigger = { created: 'is added', moved: `moves to ${project?.columns.find((c) => c.id === r.columnId)?.name ?? 'a column'}`, done: 'is finished' }[r.trigger]
   const action = { post: `post in ${channels?.find((c) => c.id === r.channelId)?.name ?? 'a group'}`, assign: `give it to ${who}`, notify: `let ${who} know` }[r.action]
   return (
-    <li className={`settle flex flex-wrap items-center gap-4 rounded-3xl p-5 ${r.enabled ? 'bg-white' : 'bg-haze'}`}>
+    <li className={`settle flex flex-wrap items-center gap-4 rounded-3xl p-5 ${r.enabled ? 'bg-panel' : 'bg-haze'}`}>
       <div className="min-w-0 flex-1 basis-64"><h2 className="text-xl break-words">{r.name}</h2><p className="mt-1">When a task in <strong>{project?.name ?? '…'}</strong> {trigger}, {action}.</p><p className="mt-1 text-sm text-soft">{r.runs ? `Ran ${plural(r.runs, 'time')}, last ${when(r.lastRunAt!).toLowerCase()}` : 'Has not run yet'}</p></div>
       <label className="flex min-h-11 cursor-pointer items-center gap-2.5 font-bold"><input type="checkbox" role="switch" aria-label={`${r.name} is on`} checked={r.enabled} disabled={act.isPending} onChange={(e) => { const enabled = e.target.checked; act.mutate(() => api('PATCH', `/rules/${r.id}`, { enabled })) }} className="switch" />{r.enabled ? 'On' : 'Off'}</label>
       <ConfirmButton look="bare" aria-label={`Delete ${r.name}`} title={`Delete ${r.name}?`} detail="It stops running straight away. What it already did stays." action="Delete" onConfirm={() => act.mutate(() => api('DELETE', `/rules/${r.id}`))}><Trash2 aria-hidden className="size-5" /></ConfirmButton>

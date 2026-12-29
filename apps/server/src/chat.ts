@@ -1,5 +1,5 @@
 import {
-  createChannelInput, directInput, editMessageInput, peopleInput, pinInput, reactInput, readInput, sendMessageInput, updateChannelInput,
+  createChannelInput, directInput, STICKERS, type Sticker, editMessageInput, peopleInput, pinInput, reactInput, readInput, sendMessageInput, updateChannelInput,
   type ChannelDetail, type ChannelSummary, type Forwarded, type Message, type MessageKind, type MessagePage, type Person,
 } from '@collabtask/shared'
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, ne, sql, type SQL } from 'drizzle-orm'
@@ -50,6 +50,7 @@ const nameTaken = (error: unknown): never => {
 interface NewMessage {
   id: string
   body: string
+  sticker?: Sticker | null
   authorId: string | null
   parentId?: string | null
   mentions?: string[]
@@ -82,13 +83,13 @@ export async function postMessage(tx: Db, tell: Tell, channelId: string, input: 
   const mentions = (input.mentions ?? []).filter((id) => people.includes(id))
   const seq = group.lastSeq + 1
   await tx.update(channel).set({ lastSeq: seq }).where(eq(channel.id, channelId))
-  await tx.insert(message).values({ id: input.id, channelId, seq, parentId: input.parentId ?? null, authorId: input.authorId, body: input.body, mentions, kind: input.kind ?? (input.authorId ? 'text' : 'app'), checkinId: input.checkinId, forwarded: input.forwarded })
+  await tx.insert(message).values({ id: input.id, channelId, seq, parentId: input.parentId ?? null, authorId: input.authorId, body: input.body, sticker: input.sticker, mentions, kind: input.kind ?? (input.authorId ? 'text' : 'app'), checkinId: input.checkinId, forwarded: input.forwarded })
   tell.channels.add(channelId)
 
   // Whoever muted this group still sees the unread count, and nothing else.
   const listening = members.filter((m) => m.alerts !== 'none').map((m) => m.id)
   const told = new Set(input.authorId ? [input.authorId] : [])
-  const text = input.body || (input.forwarded ? `Forwarded: ${input.forwarded.body}` : 'Sent a file')
+  const text = input.body || (input.sticker ? `Sent a sticker: ${STICKERS[input.sticker]}` : input.forwarded ? `Forwarded: ${input.forwarded.body}` : 'Sent a file')
   const alertTheRest = () => {
     const rest = members.filter((m) => m.alerts === 'all' && !told.has(m.id)).map((m) => m.id)
     if (rest.length && input.kind !== 'checkin') tell.alerts.push({ userIds: rest, teamId: group.teamId, actorId: input.authorId, group: group.kind === 'dm' ? null : group.name, text, channelId, messageId: input.id })
@@ -160,7 +161,7 @@ export async function loadMessages(db: Db, where: SQL | undefined, viewer: { use
         answers: answers.filter((a) => a.messageId === m.id).map(({ messageId: _, ...a }) => a),
       } : null,
       decision: decided ? { id: decided.id, text: decided.text, projectId: decided.projectId, projectName: decided.projectName } : null,
-      forwarded: m.forwarded, saved: kept.some((k) => k.messageId === m.id),
+      forwarded: m.forwarded, sticker: m.sticker, saved: kept.some((k) => k.messageId === m.id),
     }
   })
 }
@@ -351,7 +352,7 @@ export function chatRoutes(app: FastifyInstance, db: Database, live: Live, calls
   app.patch<MessageParams>('/api/messages/:messageId', async (req, reply) => {
     const { m } = await requireMessage(db, req.params.messageId, req.userId)
     if (m.authorId !== req.userId || m.deletedAt) throw new HttpError(403, 'You can only edit your own messages.')
-    if (m.kind !== 'text') throw new HttpError(409, "This can't be changed after it's posted. Delete it and post a new one.")
+    if (m.kind !== 'text' || m.sticker) throw new HttpError(409, "This can't be changed after it's posted. Delete it and post a new one.")
     const { body } = editMessageInput.parse(req.body)
     await live.save(async (tx, tell) => {
       await tx.update(message).set({ body, editedAt: new Date() }).where(eq(message.id, m.id))
@@ -365,7 +366,7 @@ export function chatRoutes(app: FastifyInstance, db: Database, live: Live, calls
     if (m.authorId !== req.userId && !canManage) throw new HttpError(403, 'You can only delete your own messages.')
     await live.save(async (tx, tell) => {
       // The words and files really go. The row stays, so replies and numbering still make sense.
-      await tx.update(message).set({ body: '', mentions: [], pinned: false, forwarded: null, kind: 'text', deletedAt: new Date() }).where(eq(message.id, m.id))
+      await tx.update(message).set({ body: '', sticker: null, mentions: [], pinned: false, forwarded: null, kind: 'text', deletedAt: new Date() }).where(eq(message.id, m.id))
       await tx.delete(file).where(eq(file.messageId, m.id))
       await tx.delete(reaction).where(eq(reaction.messageId, m.id))
       for (const extra of [poll, event, saved]) await tx.delete(extra).where(eq(extra.messageId, m.id))

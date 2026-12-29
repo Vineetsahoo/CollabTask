@@ -3,7 +3,15 @@
 
 @theme {
   --color-*: initial;
+  /* Named by their job, so a sky can change them all in one place. */
   --color-white: #ffffff;
+  --color-deep: #0a1230;
+  --color-panel: #ffffff;
+  --color-solid: #0a1230;
+  --color-solid-soft: #1b2a63;
+  --color-danger: #b42508;
+  --color-field: #7484ae;
+  --color-focus: #1557ee;
   --color-ink: #0a1230;
   --color-ink-soft: #1b2a63;
   --color-sky: #1557ee;
@@ -23,14 +31,43 @@
 }
 
 @layer base {
+  :root, [data-sky='day'] {
+    --color-panel: #ffffff; --color-solid: #0a1230; --color-solid-soft: #1b2a63; --color-danger: #b42508; --color-field: #7484ae; --color-focus: #1557ee; --color-ink: #0a1230; --color-ink-soft: #1b2a63; --color-sky: #1557ee; --color-sky-deep: #0b40cf;
+    --sky-at: center bottom; --color-lime-soft: #ecfbbd; --color-coral-soft: #ffe4dc; --color-brick: #b42508; --color-mist: #e9f1fd; --color-haze: #d5e4fb; --color-line: #c3d2ec; --color-soft: #4b587c;
+    --sky-phone: url('./assets/sky.webp'); --sky-tall: url('./assets/sky.webp'); --sky-wide: url('./assets/sky-wide.webp'); --sky-base: #1557ee; --sky-veil: none;
+    --lift: 0 18px 40px -14px #06205e73;
+  }
+  [data-sky='golden'] {
+    --color-panel: #fffdfb; --color-ink: #2a1220; --color-ink-soft: #54283f; --color-solid: #3a1830; --color-solid-soft: #59294a;
+    --color-mist: #fbeee4; --color-haze: #f6dfcf; --color-line: #e3c4b0; --color-field: #a07a69; --color-soft: #6f5048; --color-sky: #a8431f; --color-sky-deep: #8f3714; --color-focus: #8f3714;
+    --sky-phone: url('./assets/sky-golden-phone.webp'); --sky-tall: url('./assets/sky-golden.webp'); --sky-wide: url('./assets/sky-golden.webp'); --sky-base: #7d4a52; --sky-veil: linear-gradient(#2a1220a6, #2a122045 48%, #2a122026); --sky-at: center 60%;
+    --lift: 0 18px 40px -14px #3a183080;
+  }
+  [data-sky='monsoon'] {
+    --color-panel: #fcfefd; --color-ink: #10201f; --color-ink-soft: #2a4442; --color-solid: #17302f; --color-solid-soft: #2a4a48;
+    --color-mist: #e7eeec; --color-haze: #d5e1de; --color-line: #bccecb; --color-field: #6d8783; --color-soft: #48605d; --color-sky: #1c6b66; --color-sky-deep: #155651; --color-focus: #155651;
+    --sky-phone: url('./assets/sky-monsoon-phone.webp'); --sky-tall: url('./assets/sky-monsoon.webp'); --sky-wide: url('./assets/sky-monsoon.webp'); --sky-base: #3c4c4c; --sky-veil: linear-gradient(#10201f66, #10201f40 60%, #10201f0d);
+    --lift: 0 18px 40px -14px #10201f80;
+  }
+  [data-sky='night'] {
+    color-scheme: dark;
+    --color-panel: #141d42; --color-ink: #edf2ff; --color-ink-soft: #c9d5f7; --color-solid: #2c3c80; --color-solid-soft: #3a4d9b; --color-brick: #ffa38c; --color-danger: #c4350f;
+    --color-lime-soft: #2f4418; --color-coral-soft: #4d2020; --color-mist: #0a1230; --color-haze: #222e61; --color-line: #2f3d77; --color-field: #6b7cb8; --color-soft: #a9b7e0; --color-sky: #2f67e8; --color-sky-deep: #93b5ff; --color-focus: #93b5ff;
+    --sky-phone: url('./assets/sky-night-phone.webp'); --sky-tall: url('./assets/sky-night.webp'); --sky-wide: url('./assets/sky-night.webp'); --sky-base: #0b1440; --sky-veil: none;
+    --lift: 0 0 0 1px #3b4a8a, 0 18px 40px -14px #000a;
+  }
+  [data-sky='clear'] {
+    --color-solid-soft: #26367a; --color-mist: #f3f6fb; --color-haze: #e2e8f4; --color-line: #8391b5; --color-field: #4f5d86; --color-soft: #35406a; --color-sky: #0b3fc4; --color-sky-deep: #0a349f; --color-focus: #0a1230;
+    --sky-phone: none; --sky-tall: none; --sky-wide: none; --sky-base: #0a2f93; --sky-veil: none; --lift: 0 0 0 1px #8391b5;
+  }
   html { background: var(--color-mist); color: var(--color-ink); -webkit-text-size-adjust: 100%; accent-color: var(--color-sky); }
   body { min-height: 100dvh; font-weight: 500; }
   h1 { font-stretch: 125%; font-weight: 840; letter-spacing: -0.045em; line-height: 0.92; text-wrap: balance; }
   h2 { font-stretch: 108%; font-weight: 760; letter-spacing: -0.03em; line-height: 1.1; text-wrap: balance; }
   button:not(:disabled), select, summary, [role='checkbox'] { cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--color-sky); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
   .on-sky :focus-visible { outline-color: #fff; }
-  ::selection { background: var(--color-lime); color: var(--color-ink); }
+  ::selection { background: var(--color-lime); color: var(--color-deep); }
   img { height: auto; }
 }
 
@@ -40,21 +77,73 @@
 }
 @utility scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
 
-.sky { background: var(--color-sky) url('./assets/sky.webp') center bottom / cover; color: #fff; position: relative; overflow: clip; isolation: isolate; }
-.sky-top { background-position: center top; background-size: 100% 720px; }
-.sky-wide { background-image: url('./assets/sky-wide.webp'); }
+.sky { background: var(--sky-veil), var(--sky-tall) var(--sky-at, center bottom) / cover var(--sky-base); color: #fff; position: relative; overflow: clip; isolation: isolate; }
+.sky-top { background-position: center top; background-size: cover, 100% 720px; }
+.sky-wide { background-image: var(--sky-veil), var(--sky-wide); }
+@media (max-width: 40rem) { .sky:not(.sky-top) { background-image: var(--sky-veil), var(--sky-phone); } }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* Small squares that show each sky in the picker. */
+.sky-chip { background: center bottom / cover; box-shadow: inset 0 0 0 1px #0a123026; }
+.sky-chip-day { background-image: url('./assets/sky-wide.webp'); }
+.sky-chip-golden { background-image: url('./assets/sky-golden-phone.webp'); }
+.sky-chip-monsoon { background-image: url('./assets/sky-monsoon-phone.webp'); }
+.sky-chip-night { background-image: url('./assets/sky-night-phone.webp'); }
+.sky-chip-clear { background: linear-gradient(#0a2f93 38%, #fff 38%); }
+.sky-chip-device { background: linear-gradient(115deg, #1557ee 50%, #0a1230 50%); }
+.sky-chip-sun { background: linear-gradient(90deg, #1557ee 33%, #ff9a5c 33% 66%, #0a1230 66%); }
+
+/* A balloon shape is a grey picture. Light parts stay shiny, dark parts stay shaded, and the middle takes the colour. */
+.art { display: block; width: fit-content; }
+.art img { display: block; width: 100%; }
+.tint { background: var(--art) center / 100% 100%, var(--look); background-blend-mode: hard-light; -webkit-mask: var(--art) center / 100% 100%; mask: var(--art) center / 100% 100%; }
+.tint img { visibility: hidden; }
+.mini { display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
+.mini .art img { width: auto; max-width: 24px; height: auto; max-height: 24px; }
+.mini-big { width: 40px; height: 40px; }
+.mini-big .art img { max-width: 40px; max-height: 40px; }
+[data-sky='night'] .lift:not([data-sky='night'] [data-sky='day'] .lift) .bal > .art { filter: drop-shadow(0 0 18px #fff3); }
+
+/* Clouds that drift so slowly you only notice when you look. */
+.clouds { position: absolute; inset: 0; z-index: -1; overflow: clip; pointer-events: none; }
+.clouds img { position: absolute; max-width: none; animation: drift 120s ease-in-out infinite alternate; }
+.clouds .far { width: 120%; left: -10%; top: 31%; opacity: 0.5; }
+.clouds .near { width: 116%; left: -8%; bottom: -34%; opacity: 0.85; animation-duration: 90s; animation-direction: alternate-reverse; }
+[data-sky='night'] .clouds img { filter: brightness(0.45) saturate(0.7) hue-rotate(-8deg); }
+[data-sky='golden'] .clouds img { filter: sepia(0.45) brightness(0.86); }
+[data-sky='monsoon'] .clouds img { filter: grayscale(0.7) brightness(0.72); }
+[data-sky='clear'] .clouds { display: none; }
+@keyframes drift { from { transform: translateX(-3.5%); } to { transform: translateX(3.5%); } }
+
+/* Late work: a small grey cloud drifts in front of the balloon. The card says it in words. */
+.lift { position: relative; }
+.late { position: absolute; z-index: 1; left: 50%; top: calc(var(--b) * 0.8); width: calc(var(--b) * 1.25); translate: -62% 0; filter: brightness(0.82) saturate(0.6); animation: late 9s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes late { from { transform: translateX(-6px); } to { transform: translateX(10px); } }
+
+/* The big bunch, once, behind nothing you need to press. */
+.party { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 0; background: none; overflow: clip; pointer-events: none; animation: party 3.2s cubic-bezier(0.35, 0.1, 0.4, 1) both; }
+.party img { position: absolute; left: 50%; bottom: 0; height: min(86vh, 900px); width: auto; translate: -50% 0; max-width: none; }
+@keyframes party { from { transform: translateY(100%); } to { transform: translateY(-115%); } }
+
+/* A sticker lands with one small bounce. */
+.sticker { width: 152px; height: 152px; transition: transform 420ms var(--ease-float), opacity 200ms; }
+@starting-style { .sticker { transform: translateY(-14px) scale(0.9) rotate(-4deg); opacity: 0; } }
+/* It flies behind the projects, with the event's name on its stripe. */
+.airship { position: absolute; z-index: 0; right: 36px; top: 88px; width: 216px; animation: airship 44s ease-in-out infinite alternate; }
+.airship span { position: absolute; left: 25%; right: 12%; top: 39.5%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 13px; line-height: 20px; font-weight: 800; color: var(--color-deep); }
+@keyframes airship { to { transform: translateX(-240px) translateY(-8px); } }
 
 /* A project is a balloon. --p is how much of it is done, and that is how high it floats. */
 .lift { --p: 0; --rise: 142px; --b: 86px; transform: translateY(calc(var(--p) * var(--rise) * -1)); transition: transform 1.5s var(--ease-float); }
 .lift .bal { transform-origin: 50% 130%; animation: sway 7s ease-in-out infinite alternate; }
-.lift img { width: var(--b); margin: 0 auto -3px; pointer-events: none; }
+.lift .bal > .art { width: var(--b); margin: 0 auto -3px; pointer-events: none; }
 .lift .str { width: 2px; height: var(--s, 20px); margin: 0 auto; background: rgb(255 255 255 / 0.8); }
 .lift:nth-child(even) .bal { animation-duration: 8.5s; animation-delay: -3s; }
 @keyframes sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
 
-.tick { width: 24px; height: 24px; border-radius: 8px; border: 2px solid #8493bb; display: grid; place-items: center; flex: none; position: relative; background: #fff; transition: background 150ms, border-color 150ms; }
+.tick { width: 24px; height: 24px; border-radius: 8px; border: 2px solid #8493bb; display: grid; place-items: center; flex: none; position: relative; background: var(--color-panel); transition: background 150ms, border-color 150ms; }
 .tick::after { content: ''; position: absolute; inset: -10px; }
-.tick svg { width: 16px; height: 16px; fill: none; stroke: var(--color-ink); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 250ms; }
+.tick svg { width: 16px; height: 16px; fill: none; stroke: var(--color-deep); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 250ms; }
 .tick[aria-checked='true'] { background: var(--color-lime); border-color: var(--color-lime); }
 .tick[aria-checked='true'] svg { stroke-dashoffset: 0; }
 
@@ -71,7 +160,7 @@ dialog.side[open] { transform: none; }
 dialog::backdrop { background: rgb(10 18 48 / 0.45); }
 
 [popover] { margin: 0; inset: auto; }
-.menu { position: fixed; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); max-height: 60dvh; overflow-y: auto; padding: 6px; border-radius: 20px; background: #fff; color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-line), 0 24px 50px -18px #06205e88; opacity: 0; transform: scale(0.97); transition: opacity 130ms var(--ease-out), transform 130ms var(--ease-out), overlay 130ms allow-discrete, display 130ms allow-discrete; }
+.menu { position: fixed; min-width: 13rem; max-width: min(20rem, calc(100vw - 1rem)); max-height: 60dvh; overflow-y: auto; padding: 6px; border-radius: 20px; background: var(--color-panel); color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-line), 0 24px 50px -18px #06205e88; opacity: 0; transform: scale(0.97); transition: opacity 130ms var(--ease-out), transform 130ms var(--ease-out), overlay 130ms allow-discrete, display 130ms allow-discrete; }
 .menu:popover-open { opacity: 1; transform: none; }
 @starting-style { .menu:popover-open { opacity: 0; transform: scale(0.97); } }
 /* Messages about what just happened stay above any open window. */
@@ -85,11 +174,13 @@ dialog::backdrop { background: rgb(10 18 48 / 0.45); }
 @keyframes plane-in { from { transform: translate(-46vw, 34vh) rotate(-14deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  /* Nothing travels, drifts or bounces. Colours and short fades stay, because they help people follow what changed. */
+  *, *::before, *::after { animation: none !important; transition-property: opacity, color, background-color, border-color !important; transition-duration: 120ms !important; scroll-behavior: auto !important; }
+  dialog, .menu { transition: none !important; }
 }
 
 /* The sky on the home page, where the projects hang. */
-.air { display: flex; gap: 14px; align-items: flex-end; overflow-x: auto; height: 330px; margin: 0 -20px -20px; padding: 0 20px 20px; }
+.air { z-index: 1; display: flex; gap: 14px; align-items: flex-end; overflow-x: auto; height: 330px; margin: 0 -20px -20px; padding: 0 20px 20px; }
 .air .lift { flex: 0 0 176px; max-width: 220px; --rise: 105px; }
 @media (min-width: 64rem) {
   .air { position: absolute; inset: 0 0 0 0; height: auto; margin: 0; padding: 0 28px 22px; justify-content: safe space-around; }

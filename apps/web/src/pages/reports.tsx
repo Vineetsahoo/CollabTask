@@ -26,7 +26,7 @@ export function Reports() {
   const add = (key: 'completed' | 'created' | 'minutes') => bars.map((b) => b.reduce((n, d) => n + d[key], 0))
   const starts = bars.map((b) => b[0]!.day), per = size === 7 ? 'week' : 'day'
   const hours = add('minutes')
-  const box = 'min-w-0 rounded-3xl bg-white p-5 sm:p-6'
+  const box = 'min-w-0 rounded-3xl bg-panel p-5 sm:p-6'
   const facts: [string, string | number][] = [['Finished', r.completed], ['Added', r.created], ['Still open', r.open], ['Late', r.overdue], ['Time spent', duration(r.minutes)]]
   return (
     <Page title="Reports" wide action={(

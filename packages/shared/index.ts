@@ -11,8 +11,25 @@ export const TASK_TYPES = ['task', 'bug', 'story', 'epic'] as const
 export type TaskType = (typeof TASK_TYPES)[number]
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export type Priority = (typeof PRIORITIES)[number]
-export const LOOKS = ['coral', 'lime', 'white'] as const
+export const LOOKS = ['coral', 'lime', 'white', 'yellow', 'mint', 'lilac', 'pink'] as const
 export type Look = (typeof LOOKS)[number]
+/** Shapes take any of the colours above. Festive ones come in their own. */
+export const SHAPES = ['round', 'star', 'heart', 'rocket', 'bulb', 'book', 'house', 'camera', 'trophy', 'palette', 'note', 'gamepad', 'globe', 'leaf', 'ladybird', 'elephant'] as const
+export const FESTIVE = ['lamp', 'lantern', 'colours', 'kite', 'moon', 'snowstar', 'marigold', 'mango'] as const
+export const BALLOON_SHAPES = [...SHAPES, ...FESTIVE] as const
+export type BalloonShape = (typeof BALLOON_SHAPES)[number]
+export const AVATARS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const
+export type AvatarId = (typeof AVATARS)[number]
+export const BANNERS = ['day', 'sunrise', 'kites', 'mountains', 'golden', 'monsoon', 'night', 'aurora'] as const
+export type Banner = (typeof BANNERS)[number]
+/** What a sticker says, for people who can't see it and for alerts. */
+export const STICKERS = {
+  'lift/off': "Let's go", 'lift/done': 'Done', 'lift/thanks': 'Thank you', 'lift/onit': "I'm on it", 'lift/wow': 'Wow', 'lift/party': 'Celebrate',
+  'lift/thinking': 'Thinking', 'lift/stuck': "I'm stuck", 'lift/help': 'Need help', 'lift/sorry': 'Sorry', 'lift/high-five': 'High five', 'lift/goodnight': 'Good night',
+  'chai/break': 'Chai?', 'chai/samosa': 'Snack time', 'chai/monday': 'Monday', 'chai/jugaad': 'Quick fix', 'chai/rain': 'Running late', 'chai/auto': 'On my way', 'chai/diya': 'Festive wishes', 'chai/cricket': 'Out of the park',
+} as const
+export type Sticker = keyof typeof STICKERS
+export const STICKER_IDS = Object.keys(STICKERS) as [Sticker, ...Sticker[]]
 export const COLUMN_KINDS = ['todo', 'doing', 'done'] as const
 export type ColumnKind = (typeof COLUMN_KINDS)[number]
 export const LINK_KINDS = ['blocks', 'relates'] as const
@@ -20,7 +37,7 @@ export type LinkKind = (typeof LINK_KINDS)[number]
 export const EMOJI = ['👍', '❤️', '😂', '🎉', '👀', '✅'] as const
 export const MAX_FILE = 5_000_000
 /** Changes when the terms or the privacy policy change in a way people should know about. */
-export const TERMS_VERSION = '2026-12-26'
+export const TERMS_VERSION = '2026-12-29'
 export const ALERTS = ['all', 'mentions', 'none'] as const
 export type Alerts = (typeof ALERTS)[number]
 export const FIELD_KINDS = ['text', 'number', 'date', 'choice'] as const
@@ -65,14 +82,16 @@ export const sendMessageInput = z.object({
   parentId: uuid.nullable().default(null),
   mentions: ids(50).default([]),
   fileIds: z.array(uuid).max(6, 'Send up to 6 files at a time.').default([]),
-}).refine((m) => m.body || m.fileIds.length, 'Write something first.')
+  sticker: z.enum(STICKER_IDS).nullable().default(null),
+}).refine((m) => m.body || m.fileIds.length || m.sticker, 'Write something first.')
+  .refine((m) => !m.sticker || (!m.body && !m.fileIds.length), 'A sticker goes on its own.')
 export const editMessageInput = z.object({ body: body.min(1, 'Write something first.') })
 export const reactInput = z.object({ emoji: z.enum(EMOJI) })
 export const pinInput = z.object({ pinned: z.boolean() })
 export const readInput = z.object({ seq: z.number().int().min(0) })
 
-const projectShape = z.object({ name: named('project', 60), look: z.enum(LOOKS) })
-export const createProjectInput = projectShape.extend({
+const projectShape = z.object({ name: named('project', 60), look: z.enum(LOOKS), shape: z.enum(BALLOON_SHAPES) })
+export const createProjectInput = projectShape.partial({ shape: true }).extend({
   /** One of the ready-made ones, or the id of one the team saved. */
   template: z.string().max(40).default('plain'),
   key: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{1,5}$/, 'Use 2 to 6 letters or numbers, starting with a letter.'),
@@ -148,7 +167,13 @@ export const meInput = someChange(z.object({
   quietFrom: clockTime.nullable(),
   quietTo: clockTime.nullable(),
   timeZone,
+  avatar: z.enum(AVATARS).nullable(),
+  banner: z.enum(BANNERS),
+  jobTitle: z.string().trim().max(60, 'Use 60 characters or fewer.'),
+  about: z.string().trim().max(160, 'Use 160 characters or fewer.'),
 }))
+/** A fault on someone's page. No words they typed are ever sent. */
+export const problemInput = z.object({ message: z.string().max(500), stack: z.string().max(4000).default(''), path: z.string().max(300).default('') })
 export const deviceInput = z.object({ endpoint: z.url().max(1000), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) })
 export const myChannelInput = someChange(z.object({ alerts: z.enum(ALERTS), starred: z.boolean(), section: z.string().trim().max(30, 'Use 30 characters or fewer.') }))
 export const sendLaterInput = z.object({ body: body.default(''), mentions: ids(50).default([]), fileIds: z.array(uuid).max(6).default([]), sendAt: moment })
@@ -210,7 +235,11 @@ export interface AppConfig {
 }
 export interface Person { userId: string; name: string }
 export interface Status { text: string; until: string | null; quiet: boolean }
-export interface Me {
+/** Small thanks for things that help a team. Worked out when someone looks, so there is nothing to keep in step. */
+export const BADGES = { 'first-lift': 'First project finished', promise: 'Ten promises kept', host: 'Five people brought in', compass: 'Ten decisions written down', helper: 'Twenty tasks done for others', early: 'Here before version 3' } as const
+export type BadgeId = keyof typeof BADGES
+export interface Profile { avatar: AvatarId | null; banner: Banner; jobTitle: string; about: string }
+export interface Me extends Profile {
   organization: string
   status: Status | null
   quietFrom: string | null
@@ -220,7 +249,7 @@ export interface Me {
   recoveryMadeAt: string | null
 }
 export interface TeamSummary { id: string; name: string; color: string; role: Role }
-export interface Member extends Person {
+export interface Member extends Person, Profile {
   role: Role
   joinedAt: string
   online: boolean
@@ -329,6 +358,7 @@ export interface Message {
   decision: Pick<Decision, 'id' | 'text' | 'projectId' | 'projectName'> | null
   forwarded: Forwarded | null
   saved: boolean
+  sticker: Sticker | null
 }
 export interface Forwarded { author: string; from: string; at: string; body: string }
 export interface MessagePage { messages: Message[]; more: boolean }
@@ -338,8 +368,11 @@ export interface ProjectSummary {
   name: string
   key: string
   look: Look
+  shape: BalloonShape
   done: number
   total: number
+  /** Open tasks whose day has passed, where the person looking is. */
+  late: number
   /** The open task to do next: the soonest due, then the highest on the board. */
   next: string | null
 }
@@ -354,7 +387,7 @@ export interface Sprint {
   endsOn: string | null
   completedAt: string | null
 }
-export interface ProjectDetail extends Omit<ProjectSummary, 'done' | 'total' | 'next'> {
+export interface ProjectDetail extends Omit<ProjectSummary, 'done' | 'total' | 'late' | 'next'> {
   teamId: string
   columns: Column[]
   sprints: Sprint[]

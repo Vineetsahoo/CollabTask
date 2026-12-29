@@ -5,17 +5,25 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { alertsBlocked, alertsOn, canAlert, turnOffAlerts, turnOnAlerts } from '../alerts.ts'
-import { api, type ApiError, auth, configQuery, meQuery, queries } from '../api.ts'
+import { api, type ApiError, auth, configQuery, leaving, meQuery, queries } from '../api.ts'
 import { localDay } from '../format.ts'
 import { Button, Dialog, ErrorNote, Failed, Field, INPUT, LegalLinks, Loading, Logo, useAct } from '../ui.tsx'
+import { EditProfile } from '../profile.tsx'
+import { SkyPicker } from '../sky.tsx'
 import { dayAndTime, momentHere } from '../when.tsx'
 import { NewPassword, useSubmit } from './account.tsx'
 
 export const signOut = async () => {
   // Whoever uses this browser next shouldn't get your alerts.
   await turnOffAlerts().catch(() => {})
-  await auth.signOut()
-  queries.clear()
+  leaving.now = true
+  const { error } = await auth.signOut().catch(() => ({ error: true }))
+  if (error) {
+    leaving.now = false
+    return void toast("Can't sign you out right now. Check your connection, then try again.")
+  }
+  // A fresh page, so nothing you saw stays in this browser's memory.
+  location.replace('/')
 }
 const changed = () => queries.invalidateQueries({ queryKey: ['me'] })
 
@@ -57,7 +65,7 @@ export function StatusWindow({ onClose }: { onClose: () => void }) {
 
 // ---- Account page ----
 const Box = ({ title, about, children }: { title: string; about?: ReactNode; children: ReactNode }) => (
-  <section aria-label={title} className="rounded-3xl bg-white p-5 sm:p-7"><h2 className="text-2xl">{title}</h2>{about && <p className="mt-1.5 text-soft">{about}</p>}<div className="mt-5">{children}</div></section>
+  <section aria-label={title} className="rounded-3xl bg-panel p-5 sm:p-7"><h2 className="text-2xl">{title}</h2>{about && <p className="mt-1.5 text-soft">{about}</p>}<div className="mt-5">{children}</div></section>
 )
 
 export function Account() {
@@ -66,17 +74,19 @@ export function Account() {
   return (
     <div className="mx-auto max-w-2xl px-3 pb-16">
       <title>Your account | CollabTask</title>
-      <header className="flex items-center justify-between gap-3 py-4"><Link to="/app" className="press flex min-h-11 items-center gap-2 rounded-full pr-4 pl-2 font-bold hover:bg-white"><ArrowLeft aria-hidden />Back to your team</Link><Logo /></header>
+      <header className="flex items-center justify-between gap-3 py-4"><Link to="/app" className="press flex min-h-11 items-center gap-2 rounded-full pr-4 pl-2 font-bold hover:bg-panel"><ArrowLeft aria-hidden />Back to your team</Link><Logo /></header>
       <h1 className="mt-6 mb-7 px-2 text-5xl">Your account</h1>
       {me.isPending || !session.data ? <Loading /> : !me.data ? <Failed error={me.error!} retry={() => void me.refetch()} /> : (
         <main className="grid grid-cols-1 gap-3">
           <About user={session.data.user} me={me.data} onSaved={() => void session.refetch()} />
+          <Box title="Your profile" about="What your teams see when they tap your picture."><EditProfile key={me.data.avatar + me.data.banner} user={session.data.user} me={me.data} /></Box>
+          <Box title="Your sky" about="Changes how everything looks, on this device only."><SkyPicker /></Box>
           <Box title="Status" about="Shown next to your name."><StatusForm key={JSON.stringify(me.data.status)} status={me.data.status} /></Box>
           <Alerts me={me.data} />
           <Password user={session.data.user} />
           <Recovery me={me.data} email={session.data.user.email} />
           <Box title="Your data" about="Your messages, tasks, comments, time and details, in one file. Files you uploaded are listed by name. Open them in the app to save them.">
-            <a href="/api/me/data" download className="press inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 font-bold ring-1 ring-line ring-inset hover:bg-mist"><Download aria-hidden className="size-5" />Download my data</a>
+            <a href="/api/me/data" download className="press inline-flex min-h-11 items-center gap-2 rounded-full bg-panel px-5 font-bold ring-1 ring-line ring-inset hover:bg-mist"><Download aria-hidden className="size-5" />Download my data</a>
           </Box>
           <Remove />
         </main>

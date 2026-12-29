@@ -67,6 +67,7 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
     await live.save(async (tx, tell) => {
       const [made] = await tx.insert(later).values({ ...input, channelId: c.id, userId: req.userId, sendAt: at }).returning()
       await attachFiles(tx, fileIds, req.userId, { laterId: made!.id })
+      tell.due.push(at)
       tell.notices.add(req.userId)
     })
     return reply.code(204).send()
@@ -79,6 +80,7 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
     await live.save(async (tx, tell) => {
       const [done] = await tx.update(later).set({ ...(body !== undefined && { body }), ...(sendAt && { sendAt: soon(sendAt) }), problem: null }).where(waiting(req.params.laterId, req.userId)).returning()
       if (!done) throw alreadySent()
+      tell.due.push(done.sendAt)
       tell.notices.add(req.userId)
     })
     return reply.code(204).send()
@@ -114,6 +116,7 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
     const when = remindAt ? soon(remindAt) : null
     await live.save(async (tx, tell) => {
       await tx.insert(saved).values({ userId: req.userId, messageId: m.id, remindAt: when }).onConflictDoUpdate({ target: [saved.userId, saved.messageId], set: { remindAt: when } })
+      if (when) tell.due.push(when)
       tell.notices.add(req.userId)
     })
     return reply.code(204).send()
@@ -194,6 +197,7 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
       await postMessage(tx, tell, c.id, { id, body: title, authorId: req.userId, kind: 'event' })
       await tx.insert(event).values({ messageId: id, title, place, startsAt: at, endsAt: endsAt ? new Date(endsAt) : null })
       await tx.insert(eventAnswer).values({ messageId: id, userId: req.userId, answer: 'yes' })
+      tell.due.push(new Date(at.getTime() - 30 * 60_000))
     })
     reply.code(201)
     return { id }
@@ -202,9 +206,10 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
     const { m } = await requireMessage(db, req.params.messageId, req.userId)
     const { answer } = answerInput.parse(req.body)
     await live.save(async (tx, tell) => {
-      const [e] = await tx.select({ id: event.messageId }).from(event).where(eq(event.messageId, m.id))
+      const [e] = await tx.select({ startsAt: event.startsAt }).from(event).where(eq(event.messageId, m.id))
       if (!e) throw new HttpError(404, 'This event was cancelled.')
       await tx.insert(eventAnswer).values({ messageId: m.id, userId: req.userId, answer }).onConflictDoUpdate({ target: [eventAnswer.messageId, eventAnswer.userId], set: { answer } })
+      tell.due.push(new Date(e.startsAt.getTime() - 30 * 60_000))
       tell.channels.add(m.channelId)
     })
     return reply.code(204).send()
@@ -229,7 +234,9 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
     await live.save(async (tx, tell) => {
       const [{ n } = { n: 0 }] = await tx.select({ n: count() }).from(checkin).where(eq(checkin.channelId, c.id))
       if (n >= 10) throw new HttpError(409, 'A group can have up to 10 check-ins.')
-      await tx.insert(checkin).values({ ...input, channelId: c.id, createdBy: req.userId, nextAt: nextOn(input.days, input.time, input.timeZone) })
+      const nextAt = nextOn(input.days, input.time, input.timeZone)
+      await tx.insert(checkin).values({ ...input, channelId: c.id, createdBy: req.userId, nextAt })
+      tell.due.push(nextAt)
       tell.channels.add(c.id)
     })
     return reply.code(204).send()
@@ -246,7 +253,9 @@ export function talkRoutes(app: FastifyInstance, db: Database, live: Live) {
     const c = await requireCheckin(req.params.checkinId, req.userId)
     const { paused } = z.object({ paused: z.boolean() }).parse(req.body)
     await live.save(async (tx, tell) => {
-      await tx.update(checkin).set({ paused, nextAt: nextOn(c.days, c.time, c.timeZone) }).where(eq(checkin.id, c.id))
+      const nextAt = nextOn(c.days, c.time, c.timeZone)
+      await tx.update(checkin).set({ paused, nextAt }).where(eq(checkin.id, c.id))
+      if (!paused) tell.due.push(nextAt)
       tell.channels.add(c.channelId)
     })
     return reply.code(204).send()

@@ -1,7 +1,9 @@
+import { STICKERS } from '@collabtask/shared'
 import { ArrowRight, Check } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { auth } from '../api.ts'
+import { Daylight, Special, StickerArt } from '../art.tsx'
 import hash from '../assets/hash.webp'
 import peoplePhone from '../assets/people-phone.webp'
 import people from '../assets/people.webp'
@@ -87,6 +89,18 @@ function Talk() {
   )
 }
 
+const SHOWN = ['lift/off', 'lift/onit', 'lift/stuck', 'lift/help', 'chai/break', 'chai/samosa', 'lift/thanks', 'lift/party'] as const
+function Stickers() {
+  const [sent, setSent] = useState<{ id: number; sticker: (typeof SHOWN)[number] }>({ id: 0, sticker: 'lift/onit' })
+  return (
+    <div className="win stick">
+      <div className="msg"><Avatar name="Meera" className="size-9" /><div><b>Meera</b><time>10:44</time></div><p>Who can ring the hire shop?</p></div>
+      <div className="msg" aria-live="polite"><Avatar name="You" className="size-9" /><div><b>You</b><time>just now</time></div><p key={sent.id}><span className="sr-only">Sticker: {STICKERS[sent.sticker]}</span><StickerArt id={sent.sticker} className="sticker" /></p></div>
+      <div className="tray">{SHOWN.map((id) => <button key={id} type="button" aria-label={`Send “${STICKERS[id]}”`} onClick={() => setSent({ id: sent.id + 1, sticker: id })}><StickerArt id={id} /></button>)}</div>
+    </div>
+  )
+}
+
 const COLUMNS = ['To do', 'Doing', 'Review', 'Done']
 function Board() {
   const [cards, setCards] = useState([
@@ -162,12 +176,14 @@ const ALL = [
   ['Search', 'Find a message, a task or a person.'],
 ]
 
-export function Landing() {
+export const Landing = () => <Daylight value={true}><FrontPage /></Daylight>
+
+function FrontPage() {
   const signedIn = !!auth.useSession().data
   const start = signedIn ? '/app' : '/sign-up'
   const words = (line: string, from: number): ReactNode => line.split(' ').map((w, i) => <span key={w}><span className="w" style={{ '--i': from + i }}>{w}</span> </span>)
   return (
-    <main className="landing">
+    <main className="landing" data-sky="day">
       <title>CollabTask: get it off the ground</title>
       <div className="hero sky on-sky">
         <header className="top">
@@ -187,10 +203,16 @@ export function Landing() {
         <Project side="l2" look="lime" name="New website" start={[['Agree the pages', true], ['Take team photos', true], ['Test it on a phone', false]]} />
       </div>
 
+      <div aria-hidden className="flock"><Special name="bunch-drifting" /></div>
       <section className="wrap" id="chat">
         <h2 className="big">Say it. Then<br />send it up.</h2>
         <p className="sub">Groups, direct messages and replies live beside the work. When someone says “I’ll do it”, one tap makes it a task with their name on.</p>
         <Talk />
+      </section>
+
+      <section className="wrap puff" aria-labelledby="puff">
+        <div><h2 className="big" id="puff">Or let Puff<br />say it.</h2><p className="sub">Twenty stickers for the things teams say all day. Tap one.</p></div>
+        <Stickers />
       </section>
 
       <section className="crowd">
@@ -221,10 +243,10 @@ export function Landing() {
         <ul>{ALL.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ul>
       </section>
 
-      <section className="end sky sky-wide on-sky">
+      <section className="end sky on-sky">
         <h2>What’s still<br />on the ground?</h2>
         <Link className="btn l" to={start}>{signedIn ? 'Open your team' : 'Start a team'}</Link>
-        <Balloon look="white" />
+        <Special name="bunch-night" className="glow" />
         <footer><Logo /><LegalLinks /></footer>
       </section>
     </main>

@@ -3,11 +3,12 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { api, auth, queries, teamsQuery } from '../api.ts'
+import { Special } from '../art.tsx'
 import { Avatar, Balloon, Button, ButtonLink, ErrorNote, Field, Loading, TeamBadge } from '../ui.tsx'
 import { Split } from './account.tsx'
 
 function Two({ name, up }: { name?: string; up?: boolean }) {
-  const card = 'mx-auto flex w-52 items-center gap-3 rounded-2xl bg-white p-3 font-bold text-ink'
+  const card = 'mx-auto flex w-52 items-center gap-3 rounded-2xl bg-panel p-3 font-bold text-ink'
   return (
     <div className="grid h-full grid-cols-2 items-end gap-6 px-10 pb-16">
       <div className="lift" style={{ '--p': 1, '--rise': '18vh', '--b': '150px', '--s': '34px' }}>
@@ -80,7 +81,11 @@ export function Join() {
   }
 
   const { teamName, teamColor, channelName, inviterName, needsApproval, status } = preview.data
-  const aside = <Two name={inviterName} up={accept.isSuccess && !waitingFor} />
+  const aside = (
+    <div className="grid h-full place-items-center px-8"><div className="relative w-full max-w-xl"><Special name="bunch-arch" className="w-full" />
+      <div className="absolute inset-x-0 bottom-[4%] mx-auto flex w-[46%] flex-col items-center gap-3 text-center"><TeamBadge name={teamName} color={teamColor} className="size-24 rounded-3xl text-4xl" /><p className="line-clamp-2 max-w-full text-3xl leading-none font-extrabold tracking-tight break-words">{teamName}</p></div>
+    </div></div>
+  )
   const card = (
     <div className="flex items-center gap-4">
       <TeamBadge name={teamName} color={teamColor} className="size-14 rounded-2xl text-xl" />

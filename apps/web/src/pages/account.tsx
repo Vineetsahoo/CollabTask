@@ -4,12 +4,13 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { api, type ApiError, auth, queries } from '../api.ts'
+import { Special } from '../art.tsx'
 import plane from '../assets/plane.webp'
-import { Button, ErrorNote, Field, INPUT, Loading, Logo } from '../ui.tsx'
+import { Button, ErrorNote, Field, INPUT, Logo } from '../ui.tsx'
 
 export function Split({ title, aside, children }: { title: string; aside: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-white lg:grid-cols-2 lg:grid-rows-1">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-panel lg:grid-cols-2 lg:grid-rows-1">
       <title>{`${title} | CollabTask`}</title>
       <aside className="sky on-sky m-2.5 mb-0 flex h-40 flex-col justify-center overflow-hidden rounded-4xl max-lg:items-end lg:order-2 lg:m-2.5 lg:h-auto">
         <img src={plane} alt="" width={1100} height={593} className="plane-in mr-6 w-52 lg:hidden" />
@@ -32,6 +33,13 @@ const aside = (
   </div>
 )
 
+const welcome = (
+  <div className="relative h-full p-12">
+    <p className="text-[clamp(3rem,5.6vw,6rem)] leading-[0.88] font-[840] tracking-[-0.045em] [font-stretch:125%]">Get it off the ground.</p>
+    <Special name="bunch-corner" className="absolute right-0 bottom-0 w-[min(38rem,78%)]" />
+  </div>
+)
+
 /** A new password, with each rule ticked off as you type. The server checks the same rules again. */
 export function NewPassword({ label = 'Password', name = 'password', about }: { label?: string; name?: string; about: { name?: string; email?: string } }) {
   const id = useId()
@@ -47,7 +55,7 @@ export function NewPassword({ label = 'Password', name = 'password', about }: { 
       <ul id={`${id}-rules`} className="mt-2.5 space-y-1.5">
         {passwordChecks(value, about).map((c) => (
           <li key={c.rule} className={`flex items-center gap-2.5 text-[0.95rem] ${c.ok ? 'font-semibold' : 'text-soft'}`}>
-            <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-md transition-colors ${c.ok ? 'bg-lime' : 'border-2 border-line'}`}>{c.ok && <Check className="size-3.5" strokeWidth={3.6} />}</span>{c.rule}<span className="sr-only">{c.ok ? ' (done)' : ' (not yet)'}</span>
+            <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-md transition-colors ${c.ok ? 'bg-lime text-deep' : 'border-2 border-line'}`}>{c.ok && <Check className="size-3.5" strokeWidth={3.6} />}</span>{c.rule}<span className="sr-only">{c.ok ? ' (done)' : ' (not yet)'}</span>
           </li>
         ))}
       </ul>
@@ -88,7 +96,6 @@ export function SignIn() {
     return result
   })
   if (session.data) return <Navigate to={next} replace />
-  if (session.isPending) return <Loading />
   return (
     <Split title="Sign in" aside={aside}>
       <form onSubmit={form.onSubmit} className="space-y-5">
@@ -145,9 +152,8 @@ export function SignUp() {
     return result
   })
   if (session.data) return <Navigate to={next} replace />
-  if (session.isPending) return <Loading />
   return (
-    <Split title="Create your account" aside={aside}>
+    <Split title="Create your account" aside={welcome}>
       <form onSubmit={form.onSubmit} className="space-y-5">
         <Field label="Your name" name="name" autoComplete="name" maxLength={80} required hint="Your team will see this." value={about.name} onChange={(e) => setAbout({ ...about, name: e.target.value })} />
         <Field label="Email" name="email" type="email" autoComplete="email" required value={about.email} onChange={(e) => setAbout({ ...about, email: e.target.value })} />

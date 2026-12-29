@@ -8,7 +8,7 @@ const port = Number(values.port ?? process.env.PORT ?? 3000)
 
 const env = loadEnv(process.env)
 const { db, close } = await openDatabase(env.DATABASE_URL)
-const app = await buildApp({ env, db })
+const app = await buildApp({ env, db, log: true })
 await app.listen({ port, host: '0.0.0.0' })
 console.log(`CollabTask is running. Open ${env.PUBLIC_URL}`)
 

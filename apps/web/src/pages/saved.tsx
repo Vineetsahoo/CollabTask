@@ -22,15 +22,15 @@ export function SavedPage() {
   if (!later.data || !saved.data) return <Failed error={(later.error ?? saved.error)!} retry={() => { void later.refetch(); void saved.refetch() }} />
   return (
     <Page title="Saved">
-      {!later.data.length && !saved.data.length && <Empty title="Nothing saved yet"><p>Open a message's menu to save it here, with a reminder if you like. Messages you've set to send later wait here too.</p></Empty>}
+      {!later.data.length && !saved.data.length && <Empty art="search" title="Nothing saved yet"><p>Open a message's menu to save it here, with a reminder if you like. Messages you've set to send later wait here too.</p></Empty>}
       <div className="grid grid-cols-1 gap-3">
-        {later.data.length > 0 && <section aria-labelledby="later" className="rounded-3xl bg-white p-4 sm:p-6"><h2 id="later" className="text-2xl">Going out later</h2><ul className="mt-2 divide-y divide-line">{later.data.map((l) => <Scheduled key={l.id} l={l} />)}</ul></section>}
+        {later.data.length > 0 && <section aria-labelledby="later" className="rounded-3xl bg-panel p-4 sm:p-6"><h2 id="later" className="text-2xl">Going out later</h2><ul className="mt-2 divide-y divide-line">{later.data.map((l) => <Scheduled key={l.id} l={l} />)}</ul></section>}
         {saved.data.length > 0 && (
-          <section aria-labelledby="kept" className="rounded-3xl bg-white p-4 sm:p-6"><h2 id="kept" className="text-2xl">Saved for you</h2><p className="mt-1 text-soft">Only you can see this list.</p>
+          <section aria-labelledby="kept" className="rounded-3xl bg-panel p-4 sm:p-6"><h2 id="kept" className="text-2xl">Saved for you</h2><p className="mt-1 text-soft">Only you can see this list.</p>
             <ul className="mt-2 divide-y divide-line">
               {saved.data.map(({ message: m, channelName: name, remindAt }) => (
                 <li key={m.id} className="settle flex gap-3 py-4">
-                  <Avatar name={authorOf(m)} />
+                  <Avatar name={authorOf(m)} id={m.author?.userId} />
                   <div className="min-w-0 flex-1">
                     <p><strong>{authorOf(m)}</strong> <span className="text-sm text-soft">in {name}, {when(m.createdAt)}</span></p>
                     <div className="mt-0.5 line-clamp-6 max-w-[75ch] break-words">{m.deleted ? <span className="text-soft italic">This message was deleted.</span> : <Words text={m.body || m.forwarded?.body || ''} mentions={m.mentions} />}</div>
