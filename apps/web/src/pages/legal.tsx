@@ -23,7 +23,7 @@ function useOperator() {
 function Policy({ title, intro, parts }: { title: string; intro: ReactNode; parts: [string, ReactNode][] }) {
   const { ready } = useOperator()
   return (
-    <div className="min-h-dvh bg-white">
+    <div className="min-h-dvh bg-panel">
       <title>{`${title} | CollabTask`}</title>
       <header className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-5"><Link to="/" className="rounded-2xl"><Logo /></Link><LegalLinks /></header>
       <main className="mx-auto max-w-3xl px-5 pt-8 pb-24 leading-relaxed">
@@ -47,6 +47,8 @@ export function Privacy() {
         ['What we keep, and why', <Table head={['What', 'Why']} rows={[
           ['Your name, email and password', 'To sign you in and show your team who you are. The password is stored scrambled, so nobody can read it.'],
           ['Your organisation, status and quiet hours, if you add them', 'To show your team, and to hold alerts back when you asked.'],
+          ['The picture, banner and words on your profile, if you choose any', 'To show your team who you are.'],
+          ['Faults: what broke, on which kind of page, and a code', 'To find and fix the problem. Names, addresses and anything you wrote are taken out first.'],
           ['Messages, files, tasks, comments, votes, time and everything else you put in', 'To show them to the people you share them with.'],
           ['A history of changes, with who made them', 'So a team can see what happened.'],
           ['The time you last used the app, and your time zone', 'To show who is around, and to send reminders at the right hour.'],
@@ -58,7 +60,7 @@ export function Privacy() {
         ]} />],
         ['Who can see it', <>
           <Points>
-            <li><strong>Your team:</strong> your name, organisation, status and whether you're online.</li>
+            <li><strong>Your team:</strong> your name, profile, badges, organisation, status and whether you're online.</li>
             <li><strong>Owners and admins of your team:</strong> your email address too.</li>
             <li><strong>People in a group or project:</strong> what is posted there. Private groups and direct messages are only for the people in them.</li>
             <li><strong>Whoever runs this copy:</strong> they look after the database, so they could reach what is in it. They should only do that to fix a problem, or when the law requires it.</li>
@@ -67,6 +69,7 @@ export function Privacy() {
         </>],
         ['Who else handles it', <>
           <p>The companies that host this copy carry and store the data for us. The public copy uses Vercel for the pages, Render for the server and Neon for the database. If you turn on alerts, each one travels through your browser maker's alert service: Google, Apple, Mozilla or Microsoft. The text is encrypted, so they can deliver it but not read it.</p>
+          <p>If something in the app breaks, a report can go to Sentry, a service that collects faults. It says what failed in our code. It doesn't say who you are, and it carries nothing you wrote.</p>
           <p>Calls go straight between the people in them, or through a relay if this copy has one. We don't record them or listen in. To connect you, the others in the call receive your internet address, and Cloudflare's connection service sees it too.</p>
           <p>Nobody else gets your data. These companies may be in another country.</p>
         </>],
@@ -101,6 +104,7 @@ export const Cookies = () => (
         <Table head={['Name', 'What it does', 'How long']} rows={[
           ['collabtask:last-team', 'Opens the team you used last.', 'Until you clear it'],
           ['collabtask:last-project', 'Picks the same project for your next task.', 'Until you clear it'],
+          ['collabtask:sky', 'Remembers the sky you picked.', 'Until you clear it'],
           ['better-auth.message', 'Tells your other open tabs when you sign in or out.', 'Until you clear it'],
           ['sw.js', 'A small program that shows alerts while the app is closed. Added only if you turn alerts on.', 'Until you clear it'],
         ]} />
@@ -139,6 +143,7 @@ export function Terms() {
           <p>As far as the law allows, we aren't responsible for losses we couldn't reasonably have foreseen. Nothing here takes away rights the law gives you.</p>
         </>],
         ['Changes', <p>If we change these terms in a way that matters, we tell you in the app before it starts. If you don't agree, you can delete your account.</p>],
+        ['Pictures', <p>The skies, balloons, stickers, badges and characters were made with AI image tools for CollabTask.</p>],
         ['Privacy', <p>The <A to="/privacy">privacy policy</A> says what we keep and why. The <A to="/cookies">cookie policy</A> covers what is kept in your browser.</p>],
       ]}
     />

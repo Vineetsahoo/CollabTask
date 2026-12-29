@@ -17,7 +17,7 @@ export function Ask() {
   return (
     <div className="sky on-sky min-h-dvh px-3 py-8 sm:py-14">
       <title>{`${title} | CollabTask`}</title>
-      <main className="mx-auto max-w-xl rounded-4xl bg-white p-6 text-ink shadow-[0_40px_90px_-30px_#06205e] sm:p-10">
+      <main className="mx-auto max-w-xl rounded-4xl bg-panel p-6 text-ink shadow-[0_40px_90px_-30px_#06205e] sm:p-10">
         {send.isSuccess ? (
           <div role="status" className="py-6 text-center">
             <img src={plane} alt="" width={1100} height={593} className="plane-in mx-auto mb-8 w-64" />

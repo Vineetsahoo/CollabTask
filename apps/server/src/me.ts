@@ -10,7 +10,7 @@ import { channel, comment, decision, eventAnswer, file, message, pollOption, pol
 export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
   app.get('/api/me', async (req): Promise<Me> => {
     const [[u], [code]] = await Promise.all([db.select().from(user).where(eq(user.id, req.userId)), db.select({ madeAt: recovery.createdAt }).from(recovery).where(eq(recovery.userId, req.userId))])
-    return { recoveryMadeAt: code?.madeAt.toISOString() ?? null, organization: u!.organization ?? '', status: statusOf(u!), quietFrom: u!.quietFrom, quietTo: u!.quietTo, timeZone: u!.timeZone }
+    return { recoveryMadeAt: code?.madeAt.toISOString() ?? null, organization: u!.organization ?? '', status: statusOf(u!), quietFrom: u!.quietFrom, quietTo: u!.quietTo, timeZone: u!.timeZone, avatar: u!.avatar, banner: u!.banner, jobTitle: u!.jobTitle, about: u!.about }
   })
   app.patch('/api/me', async (req, reply) => {
     const { statusUntil, organization, ...rest } = meInput.parse(req.body)
@@ -32,11 +32,11 @@ export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
     const me = req.userId
     const [[profile], teams, messages, comments, tasks, time, files, savedMessages, votes, answers, decisions] = await Promise.all([
       db.select({
-        name: user.name, email: user.email, organization: user.organization, joined: user.createdAt, lastSeen: user.lastSeenAt, timeZone: user.timeZone, status: user.statusText,
+        name: user.name, email: user.email, organization: user.organization, joined: user.createdAt, lastSeen: user.lastSeenAt, timeZone: user.timeZone, status: user.statusText, picture: user.avatar, banner: user.banner, jobTitle: user.jobTitle, about: user.about,
         quietFrom: user.quietFrom, quietTo: user.quietTo, acceptedTerms: user.termsVersion, acceptedTermsAt: user.termsAcceptedAt,
       }).from(user).where(eq(user.id, me)),
       db.select({ team: team.name, role: teamMember.role, joined: teamMember.joinedAt }).from(teamMember).innerJoin(team, eq(team.id, teamMember.teamId)).where(eq(teamMember.userId, me)),
-      db.select({ group: channel.name, text: message.body, sent: message.createdAt, edited: message.editedAt }).from(message).innerJoin(channel, eq(channel.id, message.channelId)).where(eq(message.authorId, me)).orderBy(asc(message.createdAt)),
+      db.select({ group: channel.name, text: message.body, sticker: message.sticker, sent: message.createdAt, edited: message.editedAt }).from(message).innerJoin(channel, eq(channel.id, message.channelId)).where(eq(message.authorId, me)).orderBy(asc(message.createdAt)),
       db.select({ task: task.title, text: comment.body, written: comment.createdAt }).from(comment).innerJoin(task, eq(task.id, comment.taskId)).where(eq(comment.authorId, me)).orderBy(asc(comment.createdAt)),
       db.select({ project: project.name, title: task.title, description: task.description, made: task.createdAt, due: task.dueOn, finished: task.completedAt }).from(task).innerJoin(project, eq(project.id, task.projectId)).where(eq(task.reporterId, me)).orderBy(asc(task.createdAt)),
       db.select({ task: task.title, started: timeEntry.startedAt, ended: timeEntry.endedAt, note: timeEntry.note }).from(timeEntry).innerJoin(task, eq(task.id, timeEntry.taskId)).where(eq(timeEntry.userId, me)).orderBy(asc(timeEntry.startedAt)),

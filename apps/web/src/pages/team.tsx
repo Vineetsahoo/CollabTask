@@ -1,22 +1,25 @@
 import { duration, TEAM_COLORS, type ChannelSummary, type TeamDetail, type TeamSummary } from '@collabtask/shared'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Phone, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, CloudSun, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Phone, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { api, ApiError, channelsQuery, meQuery, noticesQuery, projectsQuery, queries, teamQuery, teamsQuery, timerQuery, tz } from '../api.ts'
+import { api, ApiError, auth, channelsQuery, meQuery, noticesQuery, projectsQuery, queries, teamQuery, teamsQuery, timerQuery, tz } from '../api.ts'
 import { channelName } from '../format.ts'
 import { call } from '../call.ts'
 import { CallBar } from '../callbar.tsx'
 import { connected } from '../live.ts'
 import { useParam } from '../state.ts'
-import { Avatar, BALLOONS, Button, ButtonLink, Count, ErrorNote, Failed, Field, Loading, Logo, Menu, MENU_ITEM, TeamBadge, useAct } from '../ui.tsx'
+import { Avatar, Button, ButtonLink, Count, Dialog, ErrorNote, Failed, Field, Loading, Logo, Menu, MENU_ITEM, MiniBalloon, TeamBadge, useAct } from '../ui.tsx'
 import { NewTaskWindow, TaskWindow } from '../task.tsx'
-import { NewGroup, NewMessage } from './chat.tsx'
+import { NewGroup, NewMessage, openDirect } from './chat.tsx'
 import { Notices, SearchWindow } from './notices.tsx'
 import { NewProject } from './project.tsx'
 import { Split } from './account.tsx'
 import { signOut, StatusWindow } from './you.tsx'
+import { faces } from '../art.tsx'
+import { ProfileCard } from '../profile.tsx'
+import { SkyPicker } from '../sky.tsx'
 
 const LAST_TEAM = 'collabtask:last-team'
 
@@ -81,7 +84,7 @@ export function NewTeam() {
   )
 }
 
-const ROW = 'flex min-h-10 items-center gap-3 rounded-xl px-3 font-semibold hover:bg-white aria-[current]:bg-ink aria-[current]:text-white'
+const ROW = 'flex min-h-10 items-center gap-3 rounded-xl px-3 font-semibold hover:bg-panel aria-[current]:bg-solid aria-[current]:text-white'
 const Row = ({ to, end, icon: Icon, children }: { to: string; end?: boolean; icon: LucideIcon; children: ReactNode }) => (
   <NavLink to={to} end={end} className={ROW}><Icon aria-hidden className="size-5 shrink-0" />{children}</NavLink>
 )
@@ -89,24 +92,23 @@ const Section = ({ title, add, onAdd, children }: { title: string; add?: string;
   <section aria-label={title} className="mt-5">
     <div className="flex items-center justify-between pl-3">
       <h2 className="text-[0.95rem] font-semibold tracking-normal text-soft [font-stretch:100%]">{title}</h2>
-      {onAdd && <button type="button" aria-label={add} title={add} onClick={onAdd} className="press grid size-9 place-items-center rounded-xl hover:bg-white"><Plus aria-hidden className="size-5" /></button>}
+      {onAdd && <button type="button" aria-label={add} title={add} onClick={onAdd} className="press grid size-9 place-items-center rounded-xl hover:bg-panel"><Plus aria-hidden className="size-5" /></button>}
     </div>
     {children}
   </section>
 )
 export const ChannelIcon = ({ channel, team }: { channel: ChannelSummary; team: TeamDetail }) =>
   channel.kind === 'dm'
-    ? <Avatar name={channel.people[0]?.name ?? '?'} online={team.members.some((m) => m.userId === channel.people[0]?.userId && m.online)} className="size-6 text-[0.65rem]" />
+    ? <Avatar name={channel.people[0]?.name ?? '?'} id={channel.people[0]?.userId} online={team.members.some((m) => m.userId === channel.people[0]?.userId && m.online)} className="size-6 text-[0.65rem]" />
     : channel.kind === 'private' ? <Lock aria-label="Private group" className="size-5 shrink-0" /> : <Hash aria-hidden className="size-5 shrink-0" />
 
 function TeamMenu({ team }: { team: TeamDetail }) {
-  const navigate = useNavigate()
   const teams = useQuery(teamsQuery)
   const me = useQuery(meQuery).data
-  const [setting, setSetting] = useState(false)
+  const [setting, setSetting] = useState<'status' | 'sky' | null>(null)
   return (<>
     <Menu
-      label={`${team.name}, switch team`} className="press flex min-h-12 w-full min-w-0 items-center gap-3 rounded-2xl p-1.5 pr-3 text-left hover:bg-white"
+      label={`${team.name}, switch team`} className="press flex min-h-12 w-full min-w-0 items-center gap-3 rounded-2xl p-1.5 pr-3 text-left hover:bg-panel"
       button={<><TeamBadge name={team.name} color={team.color} className="size-10 rounded-xl" /><span className="min-w-0 flex-1 truncate text-lg font-extrabold tracking-tight">{team.name}</span><ChevronsUpDown aria-hidden className="size-4 shrink-0" /></>}
     >
       {teams.data?.map((t) => (
@@ -114,11 +116,13 @@ function TeamMenu({ team }: { team: TeamDetail }) {
       ))}
       <Link to="/new-team" className={MENU_ITEM}><Plus aria-hidden className="size-5" />Create or join a team</Link>
       <hr className="my-1.5 border-line" />
-      <button type="button" onClick={() => setSetting(true)} className={MENU_ITEM}><SmilePlus aria-hidden className="size-5 shrink-0" /><span className="min-w-0 truncate">{me?.status?.text ?? 'Set your status'}</span></button>
-      <Link to="/account" className={MENU_ITEM}><CircleUserRound aria-hidden className="size-5" />Your account and alerts</Link>
-      <button type="button" onClick={() => void signOut().then(() => navigate('/'))} className={MENU_ITEM}><LogOut aria-hidden className="size-5" />Sign out</button>
+      <button type="button" onClick={() => setSetting('status')} className={MENU_ITEM}><SmilePlus aria-hidden className="size-5 shrink-0" /><span className="min-w-0 truncate">{me?.status?.text ?? 'Set your status'}</span></button>
+      <button type="button" onClick={() => setSetting('sky')} className={MENU_ITEM}><CloudSun aria-hidden className="size-5" />Change the sky</button>
+      <Link to="/account" className={MENU_ITEM}><CircleUserRound aria-hidden className="size-5" />Your account and profile</Link>
+      <button type="button" onClick={() => void signOut()} className={MENU_ITEM}><LogOut aria-hidden className="size-5" />Sign out</button>
     </Menu>
-    {setting && <StatusWindow onClose={() => setSetting(false)} />}
+    {setting === 'status' && <StatusWindow onClose={() => setSetting(null)} />}
+    {setting === 'sky' && <Dialog title="Your sky" onClose={() => setSetting(null)}><SkyPicker /></Dialog>}
   </>
   )
 }
@@ -136,9 +140,9 @@ export function RunningTimer() {
   }, [timer])
   if (!timer) return null
   return (
-    <div className="settle flex items-center gap-2 rounded-2xl bg-lime p-2 pl-3.5">
+    <div className="settle flex items-center gap-2 rounded-2xl bg-lime text-deep p-2 pl-3.5">
       <p className="min-w-0 flex-1 leading-tight"><span className="block font-extrabold">{duration(Math.max(0, (Date.now() - Date.parse(timer.startedAt)) / 60_000))}</span><span className="block truncate text-sm">{timer.taskTitle}</span></p>
-      <button type="button" aria-label="Stop timer" title="Stop timer" disabled={act.isPending} onClick={() => act.mutate(() => api('POST', '/timer/stop'))} className="press grid size-10 place-items-center rounded-full bg-ink text-white"><CircleStop aria-hidden className="size-5" /></button>
+      <button type="button" aria-label="Stop timer" title="Stop timer" disabled={act.isPending} onClick={() => act.mutate(() => api('POST', '/timer/stop'))} className="press grid size-10 place-items-center rounded-full bg-solid text-white"><CircleStop aria-hidden className="size-5" /></button>
     </div>
   )
 }
@@ -150,13 +154,19 @@ export function TeamLayout() {
   const team = useQuery(teamQuery(teamId))
   const gone = team.error instanceof ApiError && team.error.status === 404
   // The list is refreshed first when you're removed, so check it as well as the team itself.
+  const leaving = useRef(false)
   const removed = gone || (!!teams.data && !teams.isFetching && !!team.data && !teams.data.some((t) => t.id === teamId))
 
+  useEffect(() => {
+    if (team.data) faces.set({ ...faces.get(), ...Object.fromEntries(team.data.members.map((m) => [m.userId, m.avatar])) })
+  }, [team.data])
   useEffect(() => {
     if (team.data) localStorage.setItem(LAST_TEAM, teamId)
   }, [team.data, teamId])
   useEffect(() => {
-    if (!removed) return
+    // Once only. Clearing the team below makes this true again, and leaving twice in a row ends on an empty page.
+    if (!removed || leaving.current) return
+    leaving.current = true
     localStorage.removeItem(LAST_TEAM)
     queries.removeQueries({ queryKey: ['team', teamId] })
     toast("You're not in that team any more.", { id: 'not-in-team' })
@@ -170,6 +180,7 @@ export function TeamLayout() {
 }
 
 function Inside({ team }: { team: TeamDetail }) {
+  const me = auth.useSession().data!.user.id
   const base = `/t/${team.id}`
   const maker = team.role !== 'guest'
   const channels = useQuery(channelsQuery(team.id)).data?.filter((c) => c.joined) ?? []
@@ -224,12 +235,12 @@ function Inside({ team }: { team: TeamDetail }) {
   const chatRow = (c: ChannelSummary) => (
     <NavLink key={c.id} to={`${base}/chat/${c.id}`} className={ROW}><ChannelIcon channel={c} team={team} /><span className={`min-w-0 truncate ${c.unread && c.alerts !== 'none' ? 'font-extrabold' : ''}`}>{channelName(c)}</span>{c.alerts === 'none' && <BellOff aria-label="Alerts off" className={`size-4 shrink-0 opacity-70 ${c.unread ? '' : 'ml-auto'}`} />}{c.calling && <Phone aria-label="In a call now" className="size-4 shrink-0 fill-current" />}<Count n={c.unread} label="Unread:" /></NavLink>
   )
-  const icon = 'press relative grid size-10 shrink-0 place-items-center rounded-full hover:bg-white'
+  const icon = 'press relative grid size-10 shrink-0 place-items-center rounded-full hover:bg-panel'
   const tools = (
     <>
       <button type="button" aria-label="Search" title="Search (Ctrl+K)" onClick={() => setOpen('search')} className={icon}><Search aria-hidden className="size-5" /></button>
       <button type="button" aria-label={unseen ? `Notifications, ${unseen} new` : 'Notifications'} title="Notifications" onClick={() => setOpen('notices')} className={icon}>
-        <Bell aria-hidden className="size-5" />{unseen > 0 && <span className="settle absolute top-1 right-1 grid min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-extrabold">{unseen > 99 ? '99+' : unseen}</span>}
+        <Bell aria-hidden className="size-5" />{unseen > 0 && <span className="settle absolute top-1 right-1 grid min-w-5 place-items-center rounded-full bg-coral text-deep px-1 text-xs font-extrabold">{unseen > 99 ? '99+' : unseen}</span>}
       </button>
     </>
   )
@@ -247,7 +258,7 @@ function Inside({ team }: { team: TeamDetail }) {
           {daily}
           <Section title="Projects" add="New project" onAdd={maker ? () => setOpen('project') : undefined}>
             {projects.map((p) => (
-              <NavLink key={p.id} to={`${base}/p/${p.id}/board`} className={ROW}><img src={BALLOONS[p.look]} alt="" className="h-6 w-auto shrink-0 drop-shadow-[0_0_1px_#4b587c]" /><span className="min-w-0 truncate">{p.name}</span></NavLink>
+              <NavLink key={p.id} to={`${base}/p/${p.id}/board`} className={ROW}><MiniBalloon look={p.look} shape={p.shape} /><span className="min-w-0 truncate">{p.name}</span></NavLink>
             ))}
             {!projects.length && <p className="px-3 py-1 text-soft">{maker ? 'None yet.' : 'None shared with you yet.'}</p>}
           </Section>
@@ -273,9 +284,9 @@ function Inside({ team }: { team: TeamDetail }) {
         <Outlet context={team} />
       </main>
 
-      <nav aria-label="Main, small screens" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Main, small screens" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
         <NavLink to={base} end className={tab}><House aria-hidden className="size-6" />Home</NavLink>
-        <NavLink to={`${base}/chat`} className={tab}><MessageCircle aria-hidden className="size-6" />Chat{unread > 0 && <span className="absolute top-1.5 left-[calc(50%+6px)] grid min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-extrabold text-ink"><span className="sr-only">Unread: </span>{unread > 99 ? '99+' : unread}</span>}</NavLink>
+        <NavLink to={`${base}/chat`} className={tab}><MessageCircle aria-hidden className="size-6" />Chat{unread > 0 && <span className="absolute top-1.5 left-[calc(50%+6px)] grid min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-extrabold text-deep"><span className="sr-only">Unread: </span>{unread > 99 ? '99+' : unread}</span>}</NavLink>
         <NavLink to={`${base}/projects`} className={tab}><SquareKanban aria-hidden className="size-6" />Projects</NavLink>
         <NavLink to={`${base}/my-tasks`} className={tab}><ListChecks aria-hidden className="size-6" />My tasks</NavLink>
         <Menu label="More" className={tab} button={<><MenuIcon aria-hidden className="size-6" />More</>}><div className="mb-1"><RunningTimer /></div>{daily}{more}{about}</Menu>
@@ -286,6 +297,7 @@ function Inside({ team }: { team: TeamDetail }) {
       {open === 'group' && <NewGroup team={team} onClose={close} />}
       {open === 'message' && <NewMessage team={team} onClose={close} />}
       {open === 'project' && <NewProject team={team} onClose={close} />}
+      <ProfileCard team={team} me={me} openChat={openDirect} />
       <NewTaskWindow team={team} projects={projects} />
       {task && <TaskWindow key={task} id={task} team={team} onClose={() => setTask(null)} />}
     </div>

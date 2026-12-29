@@ -28,7 +28,7 @@ export function PickTime({ title, action, start, onPick, onClose }: { title: str
   return (
     <Dialog title={title} onClose={onClose}>
       <ul className="grid gap-2 sm:grid-cols-2">
-        {quick().map(([name, iso]) => <li key={name}><button type="button" onClick={() => onPick(iso)} className="press w-full rounded-2xl bg-mist px-4 py-3 text-left hover:bg-lime"><strong className="block">{name}</strong><span className="text-ink-soft">{dayAndTime(iso)}</span></button></li>)}
+        {quick().map(([name, iso]) => <li key={name}><button type="button" onClick={() => onPick(iso)} className="press w-full rounded-2xl bg-mist px-4 py-3 text-left hover:bg-lime hover:text-deep"><strong className="block">{name}</strong><span className="text-ink-soft">{dayAndTime(iso)}</span></button></li>)}
       </ul>
       <form
         className="mt-6 flex flex-wrap items-end gap-3" onSubmit={(e) => {

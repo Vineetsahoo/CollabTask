@@ -1,5 +1,5 @@
 import { shiftDay } from '@collabtask/shared'
-import { and, asc, eq, gt, inArray, isNull, lte, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lte, ne, sql } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { HttpError, requireChannel } from './access.ts'
 import { postMessage } from './chat.ts'
@@ -10,6 +10,7 @@ import type { Live } from './live.ts'
 import { boardColumn, channel, checkin, event, eventAnswer, file, later, message, notification, project, saved, task, teamMember, user } from './schema.ts'
 import { askCheckin, inGroup } from './talk.ts'
 import { localTime, nextOn } from './time.ts'
+import { createWaker } from './wake.ts'
 
 // Every job takes its rows with "skip locked" and finishes them in the same transaction,
 // so running it twice at once, or restarting halfway, can't send anything twice.
@@ -103,25 +104,36 @@ export async function remindAboutDueTasks(live: Live, now = new Date()) {
   })
 }
 
+/** The next moment anything has to go out, or null. One question for the database, instead of one every few seconds. */
+export async function nextDue(db: Database) {
+  const { rows } = await db.execute<{ at: Date | string | null }>(sql`select least(
+    (select min(${later.sendAt}) from ${later} where ${later.problem} is null),
+    (select min(${saved.remindAt}) from ${saved}),
+    (select min(${checkin.nextAt}) from ${checkin} where not ${checkin.paused}),
+    (select min(${event.startsAt}) - interval '30 minutes' from ${event} where ${event.startsAt} > now() + interval '30 minutes')
+  ) as at`)
+  const at = rows[0]?.at
+  return at ? new Date(at) : null
+}
+
 export function clockRoutine(app: FastifyInstance, db: Database, live: Live) {
-  const run = (name: string, job: () => Promise<unknown>) => job().catch((error) => console.error(`Could not ${name}:`, error.message))
-  let busy = false
-  const often = async () => {
-    if (busy) return
-    busy = true
+  const run = (name: string, job: () => Promise<unknown>) => job().catch((error) => app.log.error({ problem: error.message }, `Could not ${name}`))
+  let waker: ReturnType<typeof createWaker> | undefined
+  const work = async () => {
     await run('send scheduled messages', () => sendLater(db, live))
     await run('send reminders', () => remindSaved(live))
     await run('ask check-ins', () => askCheckins(live))
     await run('remind about events', () => remindEvents(live))
-    busy = false
-  }
-  const sometimes = async () => {
     await run('remind about tasks', () => remindAboutDueTasks(live))
-    // Kept fresh while someone is here, so a restart doesn't look like they were gone all day.
+  }
+  app.addHook('onReady', async () => {
+    waker = createWaker(() => nextDue(db), work)
+    live.onDue(waker.by)
+  })
+  app.addHook('preClose', async () => {
+    waker?.stop()
+    // So a restart doesn't look like they were gone since they opened the app.
     const here = live.onlineNow()
     if (here.length) await run('note who is here', () => db.update(user).set({ lastSeenAt: new Date() }).where(inArray(user.id, here)))
-  }
-  const timers = [setInterval(often, 15_000), setInterval(sometimes, 15 * 60_000)]
-  app.addHook('onReady', async () => { void often(); void sometimes() })
-  app.addHook('preClose', async () => timers.forEach(clearInterval))
+  })
 }

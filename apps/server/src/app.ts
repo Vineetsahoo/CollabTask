@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { AppConfig } from '@collabtask/shared'
@@ -6,7 +6,7 @@ import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
 import { fromNodeHeaders } from 'better-auth/node'
-import Fastify, { type FastifyRequest } from 'fastify'
+import Fastify, { LogController, type FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 import { HttpError } from './access.ts'
 import { alertRoutes, createAlerts, type SendPush } from './alerts.ts'
@@ -24,6 +24,7 @@ import { clockRoutine } from './clock.ts'
 import { createLive } from './live.ts'
 import { meRoutes } from './me.ts'
 import { planRoutes } from './planning.ts'
+import { createReport, problemRoutes, scrub } from './problems.ts'
 import { projectRoutes } from './projects.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { taskRoutes } from './tasks.ts'
@@ -44,9 +45,18 @@ declare module 'fastify' {
 const WEB = fileURLToPath(new URL('../../web/dist', import.meta.url))
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
-export async function buildApp({ env, db, sendPush, limits = true }: { env: Env; db: Database; sendPush?: SendPush; limits?: boolean }) {
+export async function buildApp({ env, db, sendPush, limits = true, log = false }: { env: Env; db: Database; sendPush?: SendPush; limits?: boolean; log?: boolean }) {
   const https = env.PUBLIC_URL.startsWith('https:')
-  const app = Fastify({ trustProxy: (_address, hop) => hop < env.PROXY_HOPS, bodyLimit: 100_000 })
+  const app = Fastify({ trustProxy: (_address, hop) => hop < env.PROXY_HOPS, bodyLimit: 100_000,
+    logger: log && { level: 'info', base: undefined }, logController: new LogController({ disableRequestLogging: true }),
+    genReqId: () => randomBytes(5).toString('hex').slice(0, 8),
+  })
+  const report = await createReport(env.SENTRY_DSN, env.RENDER_GIT_COMMIT)
+  app.addHook('onRequest', async (req, reply) => void reply.header('x-request-id', req.id))
+  // The route, not the address: no ids, no search words, and nothing about who asked.
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.url.startsWith('/api/') && req.url !== '/api/health') req.log.info({ route: `${req.method} ${req.routeOptions.url ?? 'unknown'}`, status: reply.statusCode, ms: Math.round(reply.elapsedTime) })
+  })
   const alerts = await createAlerts(db, env, sendPush)
   const live = createLive(app.server, env.PUBLIC_URL, db, alerts.deliver)
   const auth = createAuth({ env, db, disconnect: live.disconnectUser, rateLimit: limits })
@@ -78,13 +88,15 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
   const visitor = (req: FastifyRequest) => (env.PROXY_SECRET && String(req.headers['x-vercel-forwarded-for'] ?? '').split(',')[0]!.trim()) || req.ip
   if (limits) await app.register(rateLimit, { keyGenerator: visitor, max: 3000, timeWindow: '1 minute', allowList: (req) => !req.url.startsWith('/api/') })
 
-  app.setErrorHandler((error, _req, reply) => {
+  app.setErrorHandler((error, req, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? 'Check what you entered.' })
     const status = (error as { statusCode?: number }).statusCode ?? 500
     if (status === 429) return reply.code(429).send({ message: 'Too many tries. Wait a minute, then try again.' })
     if (error instanceof HttpError || status < 500) return reply.code(status).send({ message: (error as Error).message })
-    console.error(error)
-    return reply.code(500).send({ message: 'Something went wrong on our side. Try again.' })
+    const fault = error as Error, route = req.routeOptions.url ?? 'unknown'
+    req.log.error({ route, problem: scrub(fault.message), stack: scrub(fault.stack ?? '') }, 'Something failed')
+    report(fault, { where: 'server', route, requestId: req.id })
+    return reply.code(500).send({ message: `Something went wrong on our side. Try again. If it keeps happening, tell us this code: ${req.id}`, requestId: req.id })
   })
 
   if (env.PROXY_SECRET) {
@@ -137,6 +149,7 @@ export async function buildApp({ env, db, sendPush, limits = true }: { env: Env;
     liveUrl: env.LIVE_URL ?? null,
   }))
   app.get('/api/health', { config: { public: true } }, () => ({ ok: true }))
+  problemRoutes(app, report)
   // For the live connection, which may go to another address where the sign-in cookie isn't sent.
   app.post('/api/live-ticket', async (req) => ({ ticket: live.ticket(req.userId) }))
   const calls = createCalls(db, live, env)

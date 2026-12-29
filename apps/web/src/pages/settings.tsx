@@ -34,7 +34,7 @@ export function Settings() {
 
   return (
     <Page title="Team settings">
-      <div className="max-w-2xl rounded-3xl bg-white p-5 sm:p-7">
+      <div className="max-w-2xl rounded-3xl bg-panel p-5 sm:p-7">
       {admin && (
         <>
           <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate({ name, color }) }}>

@@ -1,4 +1,4 @@
-import { EMOJI, type ChannelDetail, type FileInfo, type Message, type Person, type TaskCard, type TeamDetail } from '@collabtask/shared'
+import { EMOJI, STICKERS, type ChannelDetail, type FileInfo, type Message, type Person, type Sticker, type TaskCard, type TeamDetail } from '@collabtask/shared'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { AlarmClock, ArrowLeft, Bookmark, BookmarkCheck, Check, Forward, Gavel, Hash, Lock, MessageSquareReply, NotebookText, MoreHorizontal, Pencil, Phone, Pin, PinOff, Plus, SquareCheckBig, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -9,7 +9,10 @@ import { call, joinCall } from '../call.ts'
 import { Composer, Files, Words, type Draft } from '../compose.tsx'
 import { channelName, clock, list, localDay, longDayName, plural, when } from '../format.ts'
 import { connected, sayTyping, stoppedTyping, store, useTyping } from '../live.ts'
+import { StickerArt } from '../art.tsx'
+import puffChat from '../assets/puff/chat.webp'
 import { fly } from '../motion.ts'
+import { profileOf } from '../profile.tsx'
 import { madeTask, newTask, useParam, useTaskLink, useTeam } from '../state.ts'
 import { Avatar, Button, ButtonLink, ConfirmButton, Count, Dialog, Empty, ErrorNote, Failed, Field, INPUT, Loading, Menu, MENU_ITEM, Page, StatusText, useAct } from '../ui.tsx'
 import { DecideWindow, DecisionNote, EventCard, ExtraButtons, ForwardedNote, ForwardWindow, MyGroup, NewEvent, NewPoll, PollCard, PromiseOffer, readPromise, RemindWindow, type Offer } from './talk.tsx'
@@ -17,13 +20,13 @@ import { ChannelIcon } from './team.tsx'
 import { NewPage } from './pages.tsx'
 
 // ---- Messages on their way ----
-interface Waiting { id: string; channelId: string; parentId: string | null; body: string; mentions: Person[]; files: FileInfo[]; at: string; failed?: string; sent?: boolean }
+interface Waiting { id: string; channelId: string; parentId: string | null; body: string; mentions: Person[]; files: FileInfo[]; sticker?: Sticker; at: string; failed?: string; sent?: boolean }
 const outbox = store<Waiting[]>([])
 const patch = (id: string, change: Partial<Waiting>) => outbox.set(outbox.get().map((w) => (w.id === id ? { ...w, ...change } : w)))
 async function deliver(w: Waiting) {
   patch(w.id, { failed: undefined })
   try {
-    await api('POST', `/channels/${w.channelId}/messages`, { id: w.id, body: w.body, parentId: w.parentId, mentions: w.mentions.map((m) => m.userId), fileIds: w.files.map((f) => f.id) })
+    await api('POST', `/channels/${w.channelId}/messages`, { id: w.id, body: w.body, parentId: w.parentId, mentions: w.mentions.map((m) => m.userId), fileIds: w.files.map((f) => f.id), sticker: w.sticker })
     // Fetch it before letting go of our copy, so it never blinks out.
     await Promise.all([queries.invalidateQueries({ queryKey: ['messages', w.channelId] }), queries.invalidateQueries({ queryKey: ['thread'] })])
     outbox.set(outbox.get().filter((x) => x.id !== w.id))
@@ -39,6 +42,8 @@ async function post(channelId: string, parentId: string | null, draft: Draft): P
   outbox.set([...outbox.get(), w])
   return await deliver(w) ? readPromise(w.id, w.body) : null
 }
+const postSticker = (channelId: string, parentId: string | null, sticker: Sticker) => void post(channelId, parentId, { body: '', mentions: [], files: [], sticker })
+const StickerSent = ({ id }: { id: Sticker }) => <p className="mt-1 w-fit"><span className="sr-only">Sticker: {STICKERS[id]}</span><StickerArt id={id} className="sticker" /></p>
 export const authorOf = (m: Pick<Message, 'author' | 'kind'>) => m.author?.name ?? (m.kind === 'text' ? 'Someone who left' : 'CollabTask')
 
 // ---- One message ----
@@ -52,8 +57,8 @@ function MadeTask({ task }: { task: TaskCard }) {
     madeTask.id = ''
   }, [task.id])
   return (
-    <Link ref={ref} to={link(task.id)} className="press relative mt-2 flex w-fit max-w-full items-center gap-3 rounded-2xl bg-lime-soft py-2 pr-4 pl-3 hover:bg-lime">
-      <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-lg border-2 ${task.done ? 'border-lime bg-lime' : 'border-soft bg-white'}`}>{task.done && <Check className="size-4" strokeWidth={3.4} />}</span>
+    <Link ref={ref} to={link(task.id)} className="press relative mt-2 flex w-fit max-w-full items-center gap-3 rounded-2xl bg-lime-soft py-2 pr-4 pl-3 hover:bg-lime hover:text-deep">
+      <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-lg border-2 ${task.done ? 'border-lime bg-lime text-deep' : 'border-soft bg-panel'}`}>{task.done && <Check className="size-4" strokeWidth={3.4} />}</span>
       <span className="min-w-0"><span className="block font-bold break-words">{task.title}</span><span className="block text-sm text-ink-soft">{task.key}, {task.column}{task.assignee && `, ${task.assignee}`}</span></span>
     </Link>
   )
@@ -82,7 +87,7 @@ function Bubble({ m, channel, joined, team, me, inThread, onThread }: {
     <li id={`m-${m.id}`} className={`settle group relative flex gap-3 rounded-2xl px-3 hover:bg-mist focus-within:bg-mist ${joined ? 'py-0.5' : 'mt-2 py-1.5'}`}>
       {joined
         ? <time dateTime={m.createdAt} className="w-10 shrink-0 pt-1 text-right text-xs text-soft opacity-0 group-hover:opacity-100">{clock(m.createdAt)}</time>
-        : m.author ? <Avatar name={m.author.name} online={team.members.some((p) => p.userId === m.author!.userId && p.online)} /> : <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-ink"><img src="/icon.svg" alt="" className="size-6 invert" /></span>}
+        : m.author ? <button type="button" aria-label={`Open ${m.author.name}'s profile`} onClick={() => profileOf.set(m.author!.userId)} className="press size-10 shrink-0 rounded-full"><Avatar name={m.author.name} id={m.author.userId} online={team.members.some((p) => p.userId === m.author!.userId && p.online)} /></button> : <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-solid"><img src="/icon.svg" alt="" className="size-6 invert" /></span>}
       <div className="min-w-0 flex-1">
         {!joined && <p className="flex flex-wrap items-baseline gap-x-2 pr-12"><strong className="font-extrabold">{authorOf(m)}</strong><time dateTime={m.createdAt} className="text-sm text-soft">{clock(m.createdAt)}</time>{m.pinned && <span className="flex items-center gap-1 text-sm text-soft"><Pin aria-hidden className="size-3.5" />Pinned</span>}{m.saved && <span className="flex items-center gap-1 text-sm text-soft"><BookmarkCheck aria-hidden className="size-3.5" />Saved</span>}</p>}
         {editing ? (
@@ -98,6 +103,7 @@ function Bubble({ m, channel, joined, team, me, inThread, onThread }: {
           </form>
         ) : m.poll ? <PollCard m={m} me={me} canClose={mine || channel.canManage} onDecide={maker ? decide : undefined} /> : m.event ? <EventCard m={m} me={me} />
           : m.body && <div className="max-w-[75ch] leading-relaxed break-words"><Words text={m.body} mentions={m.mentions} me={me} tail={m.edited && <span className="text-sm text-soft"> (edited)</span>} /></div>}
+        {m.sticker && <StickerSent id={m.sticker} />}
         <ForwardedNote m={m} />
         <Files files={m.files} />
         {m.tasks.map((t) => <MadeTask key={t.id} task={t} />)}
@@ -106,14 +112,14 @@ function Bubble({ m, channel, joined, team, me, inThread, onThread }: {
         {m.reactions.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {m.reactions.map((r) => (
-              <button key={r.emoji} type="button" aria-pressed={r.userIds.includes(me)} title={names(r.userIds)} aria-label={`${r.emoji} ${names(r.userIds)}`} onClick={() => react(r.emoji)} className="press settle flex min-h-8 items-center gap-1.5 rounded-full bg-white px-2.5 text-sm font-bold ring-1 ring-line ring-inset aria-pressed:bg-lime-soft aria-pressed:ring-ink">{r.emoji}<span>{r.userIds.length}</span></button>
+              <button key={r.emoji} type="button" aria-pressed={r.userIds.includes(me)} title={names(r.userIds)} aria-label={`${r.emoji} ${names(r.userIds)}`} onClick={() => react(r.emoji)} className="press settle flex min-h-8 items-center gap-1.5 rounded-full bg-panel px-2.5 text-sm font-bold ring-1 ring-line ring-inset aria-pressed:bg-lime-soft aria-pressed:ring-ink">{r.emoji}<span>{r.userIds.length}</span></button>
             ))}
           </div>
         )}
         {!inThread && m.replies > 0 && <button type="button" onClick={() => onThread(m.id)} className="press mt-1 flex min-h-9 items-center gap-2 rounded-full pr-3 font-bold text-sky-deep hover:underline"><MessageSquareReply aria-hidden className="size-4" />{plural(m.replies, 'reply', 'replies')}</button>}
       </div>
-      <div className="absolute -top-3 right-2 flex rounded-full bg-white p-0.5 ring-1 ring-line pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-coarse:top-1 pointer-coarse:ring-0 pointer-coarse:bg-transparent">
-        {maker && text && <button type="button" aria-label="Make a task" title="Make a task" onClick={makeTask} className="press grid size-9 place-items-center rounded-full hover:bg-lime pointer-coarse:hidden"><SquareCheckBig aria-hidden className="size-5" /></button>}
+      <div className="absolute -top-3 right-2 flex rounded-full bg-panel p-0.5 ring-1 ring-line pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-coarse:top-1 pointer-coarse:ring-0 pointer-coarse:bg-transparent">
+        {maker && text && <button type="button" aria-label="Make a task" title="Make a task" onClick={makeTask} className="press grid size-9 place-items-center rounded-full hover:bg-lime hover:text-deep pointer-coarse:hidden"><SquareCheckBig aria-hidden className="size-5" /></button>}
         {!inThread && <button type="button" aria-label="Reply" title="Reply" onClick={() => onThread(m.id)} className="press grid size-9 place-items-center rounded-full hover:bg-mist pointer-coarse:hidden"><MessageSquareReply aria-hidden className="size-5" /></button>}
         <Menu label="More for this message" className="press grid size-9 place-items-center rounded-full hover:bg-mist" button={<MoreHorizontal aria-hidden className="size-5" />}>
           <div className="flex justify-between p-1">{EMOJI.map((e) => <button key={e} type="button" aria-label={`React with ${e}`} onClick={() => react(e)} className="press grid size-10 place-items-center rounded-full text-xl hover:bg-mist">{e}</button>)}</div>
@@ -135,12 +141,13 @@ function Bubble({ m, channel, joined, team, me, inThread, onThread }: {
   )
 }
 
-const OnTheWay = ({ w, name }: { w: Waiting; name: string }) => (
+const OnTheWay = ({ w, name, id }: { w: Waiting; name: string; id: string }) => (
   <li className="settle mt-2 flex gap-3 px-3 py-1.5">
-    <Avatar name={name} />
+    <Avatar name={name} id={id} />
     <div className="min-w-0 flex-1">
       <p className="flex items-baseline gap-2"><strong className="font-extrabold">{name}</strong><span className="text-sm text-soft">{w.failed ? '' : 'Sending…'}</span></p>
       <div className={`leading-relaxed break-words ${w.failed ? '' : 'text-soft'}`}><Words text={w.body} mentions={w.mentions} /></div>
+      {w.sticker && <StickerSent id={w.sticker} />}
       <Files files={w.files} />
       {w.failed && <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-brick">Not sent. {w.failed}<Button look="quiet" onClick={() => void deliver(w)}>Try again</Button><Button look="bare" onClick={() => outbox.set(outbox.get().filter((x) => x.id !== w.id))}>Discard</Button></p>}
     </div>
@@ -214,7 +221,7 @@ function Room({ channelId }: { channelId: string }) {
   return (
     <div className="flex h-[calc(100dvh-8.6rem-env(safe-area-inset-bottom)-var(--call,0px))] gap-3 lg:h-[calc(100dvh-1.5rem-var(--call,0px))]">
       <title>{`${name} | CollabTask`}</title>
-      <section aria-label={name} className={`min-w-0 flex-1 flex-col rounded-3xl bg-white ${thread ? 'hidden xl:flex' : 'flex'}`}>
+      <section aria-label={name} className={`min-w-0 flex-1 flex-col rounded-3xl bg-panel ${thread ? 'hidden xl:flex' : 'flex'}`}>
         <header className="flex items-center gap-2 border-b border-line p-3 sm:px-5">
           <Link to={`/t/${team.id}/chat`} aria-label="All conversations" className="press grid size-11 shrink-0 place-items-center rounded-full hover:bg-mist lg:hidden"><ArrowLeft aria-hidden /></Link>
           <div className="min-w-0 flex-1">
@@ -234,7 +241,7 @@ function Room({ channelId }: { channelId: string }) {
         >
           <ol aria-live="polite" aria-relevant="additions">
             {pages.hasNextPage ? <li className="text-center"><Button look="bare" disabled={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>{pages.isFetchingNextPage ? 'Loading…' : 'Show earlier messages'}</Button></li> : (
-              <li className="px-3 pt-6 pb-4"><p className="text-3xl leading-none font-extrabold tracking-tight">{c.kind === 'dm' ? `You and ${name}` : `This is ${name}`}</p><p className="mt-2 text-soft">{c.kind === 'dm' ? 'Only the people here can read this.' : c.kind === 'private' ? 'Only people in this group can find it or read it.' : 'Everyone in the team can join and read this.'} {messages.length === 0 && 'Say hello to start it off.'}</p></li>
+              <li className="px-3 pt-6 pb-4">{messages.length === 0 && <img src={puffChat} alt="" width={640} height={271} className="mb-5 w-64" />}<p className="text-3xl leading-none font-extrabold tracking-tight">{c.kind === 'dm' ? `You and ${name}` : `This is ${name}`}</p><p className="mt-2 text-soft">{c.kind === 'dm' ? 'Only the people here can read this.' : c.kind === 'private' ? 'Only people in this group can find it or read it.' : 'Everyone in the team can join and read this.'} {messages.length === 0 && 'Say hello to start it off.'}</p></li>
             )}
             {messages.map((m, i) => {
               const before = messages[i - 1]
@@ -243,11 +250,11 @@ function Room({ channelId }: { channelId: string }) {
               const joined = !newDay && !isNew && !before.deleted && !!m.author && before.author?.userId === m.author.userId && !m.pinned && Date.parse(m.createdAt) - Date.parse(before.createdAt) < 300_000
               return [
                 newDay && <li key={`${m.id}-day`} className="mt-5 mb-1 px-3 text-center font-bold text-soft">{longDayName(localDay(new Date(m.createdAt)))}</li>,
-                isNew && <li key={`${m.id}-new`} className="mt-3 flex items-center gap-3 px-3 font-extrabold text-brick"><span aria-hidden className="h-0.5 flex-1 rounded bg-coral" />New</li>,
+                isNew && <li key={`${m.id}-new`} className="mt-3 flex items-center gap-3 px-3 font-extrabold text-brick"><span aria-hidden className="h-0.5 flex-1 rounded bg-coral text-deep" />New</li>,
                 <Bubble key={m.id} m={m} joined={joined} channel={c} team={team} me={me.id} onThread={setThread} />,
               ]
             })}
-            {waiting.filter((w) => !messages.some((m) => m.id === w.id)).map((w) => <OnTheWay key={w.id} w={w} name={me.name} />)}
+            {waiting.filter((w) => !messages.some((m) => m.id === w.id)).map((w) => <OnTheWay key={w.id} w={w} name={me.name} id={me.id} />)}
             {seenBy.length > 0 && !waiting.length && <li className="settle px-3 pr-4 text-right text-sm text-soft">Seen{c.members.length > 2 && ` by ${list.format(seenBy.map((s) => s.name))}`}</li>}
           </ol>
         </div>
@@ -257,7 +264,7 @@ function Room({ channelId }: { channelId: string }) {
           <Composer
             laterTo={channelId} extras={<ExtraButtons item={MENU_ITEM} onPoll={() => setMaking('poll')} onEvent={() => setMaking('event')} />}
             id={channelId} label={`Message ${name}`} people={c.members.filter((m) => m.userId !== me.id)} team={team} addTo={c.kind === 'dm' ? undefined : c} uploadTo={`/channels/${channelId}/files`}
-            onType={() => sayTyping(channelId)} onSend={(draft) => void post(channelId, null, draft).then((found) => found && setOffer(found))} autoFocus={matchMedia('(pointer: fine)').matches}
+            onType={() => sayTyping(channelId)} onSticker={(s) => postSticker(channelId, null, s)} onSend={(draft) => void post(channelId, null, draft).then((found) => found && setOffer(found))} autoFocus={matchMedia('(pointer: fine)').matches}
           />
         </div>
       </section>
@@ -284,7 +291,7 @@ function Thread({ id, channel, team, me, onClose }: { id: string; channel: Chann
   const [offer, setOffer] = useState<Offer | null>(null)
   const waiting = outbox.use().filter((w) => w.parentId === (top?.id ?? id) && !thread.data?.some((m) => m.id === w.id))
   return (
-    <section aria-label="Replies" className="flex min-w-0 flex-1 flex-col rounded-3xl bg-white xl:max-w-md">
+    <section aria-label="Replies" className="flex min-w-0 flex-1 flex-col rounded-3xl bg-panel xl:max-w-md">
       <header className="flex items-center justify-between border-b border-line p-3 pl-5"><h2 className="text-2xl">Replies</h2><button type="button" aria-label="Close replies" onClick={onClose} className="press grid size-11 place-items-center rounded-full hover:bg-mist"><X aria-hidden /></button></header>
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-1 py-3 sm:px-2">
         {thread.isPending ? <Loading /> : thread.isError ? <div className="p-3"><ErrorNote>{thread.error.message}</ErrorNote></div> : (
@@ -293,14 +300,14 @@ function Thread({ id, channel, team, me, onClose }: { id: string; channel: Chann
               <Bubble key={m.id} m={m} inThread channel={channel} team={team} me={me.id} onThread={() => {}} />,
               i === 0 && <li key="count" className="mx-3 my-2 border-b border-line pb-2 font-bold text-soft">{plural(m.replies, 'reply', 'replies')}</li>,
             ])}
-            {waiting.map((w) => <OnTheWay key={w.id} w={w} name={me.name} />)}
+            {waiting.map((w) => <OnTheWay key={w.id} w={w} name={me.name} id={me.id} />)}
           </ol>
         )}
       </div>
       {top && !top.deleted && (
         <div className="p-2 sm:p-3">
           {offer && team.role !== 'guest' && <PromiseOffer key={offer.messageId} offer={offer} team={team} onDone={() => setOffer(null)} />}
-          <Composer id={`${top.id}-replies`} label="Reply" people={channel.members.filter((m) => m.userId !== me.id)} team={team} addTo={channel.kind === 'dm' ? undefined : channel} uploadTo={`/channels/${channel.id}/files`} onSend={(draft) => void post(channel.id, top.id, draft).then((found) => found && setOffer(found))} autoFocus={matchMedia('(pointer: fine)').matches} />
+          <Composer id={`${top.id}-replies`} label="Reply" onSticker={(s) => postSticker(channel.id, top.id, s)} people={channel.members.filter((m) => m.userId !== me.id)} team={team} addTo={channel.kind === 'dm' ? undefined : channel} uploadTo={`/channels/${channel.id}/files`} onSend={(draft) => void post(channel.id, top.id, draft).then((found) => found && setOffer(found))} autoFocus={matchMedia('(pointer: fine)').matches} />
         </div>
       )}
     </section>
@@ -351,7 +358,7 @@ function Details({ channel: c, team, me, onClose, onGone }: { channel: ChannelDe
               const online = team.members.find((p) => p.userId === m.userId)?.online
               return (
                 <li key={m.userId} className="settle flex min-h-14 items-center gap-3">
-                  <Avatar name={m.name} online={online} /><span className="min-w-0 flex-1 font-semibold break-words">{m.name}{m.userId === me && ' (you)'}</span><span className="text-sm text-soft">{online ? 'Online' : ''}</span>
+                  <Avatar name={m.name} id={m.userId} online={online} /><span className="min-w-0 flex-1 font-semibold break-words">{m.name}{m.userId === me && ' (you)'}</span><span className="text-sm text-soft">{online ? 'Online' : ''}</span>
                   {group && !c.isDefault && c.canManage && m.userId !== me && <Button look="bare" aria-label={`Remove ${m.name} from ${c.name}`} onClick={() => act.mutate(() => api('DELETE', `/channels/${c.id}/members/${m.userId}`))}><X aria-hidden className="size-5" /></Button>}
                 </li>
               )
@@ -394,7 +401,7 @@ export function Chats() {
   if (!channels.data) return <Failed error={channels.error} retry={() => void channels.refetch()} />
   const mine = channels.data.filter((c) => c.joined), others = channels.data.filter((c) => !c.joined)
   const section = (title: string, rows: typeof mine) => rows.length > 0 && (
-    <section className="rounded-3xl bg-white p-3 sm:p-4">
+    <section className="rounded-3xl bg-panel p-3 sm:p-4">
       <h2 className="px-3 pt-2 pb-1 text-2xl">{title}</h2>
       <ul>
         {rows.map((c) => (
@@ -415,7 +422,7 @@ export function Chats() {
         {section('Your groups', mine.filter((c) => c.kind !== 'dm'))}
         {section('Direct messages', mine.filter((c) => c.kind === 'dm'))}
         {section('Groups you can join', others)}
-        {!channels.data.length && <Empty title="No conversations yet"><p>Someone in the team can add you to a group, or you can message them.</p></Empty>}
+        {!channels.data.length && <Empty art="chat" title="No conversations yet"><p>Someone in the team can add you to a group, or you can message them.</p></Empty>}
       </div>
       {open === 'group' && <NewGroup team={team} onClose={() => setOpen(null)} />}
       {open === 'message' && <NewMessage team={team} onClose={() => setOpen(null)} />}
@@ -443,7 +450,7 @@ export function NewGroup({ team, onClose }: { team: TeamDetail; onClose: () => v
         {team.members.length > 1 && (
           <fieldset><legend className="mb-1.5 font-bold">Add people</legend>
             <div className="scroll-thin max-h-56 overflow-y-auto rounded-2xl ring-1 ring-line">
-              {team.members.filter((m) => m.userId !== me).map((m) => <label key={m.userId} className="flex min-h-12 cursor-pointer items-center gap-3 px-3 font-semibold hover:bg-mist"><input type="checkbox" name="people" value={m.userId} className="size-5" /><Avatar name={m.name} className="size-8 text-xs" />{m.name}</label>)}
+              {team.members.filter((m) => m.userId !== me).map((m) => <label key={m.userId} className="flex min-h-12 cursor-pointer items-center gap-3 px-3 font-semibold hover:bg-mist"><input type="checkbox" name="people" value={m.userId} className="size-5" /><Avatar name={m.name} id={m.userId} className="size-8 text-xs" />{m.name}</label>)}
             </div>
           </fieldset>
         )}
@@ -468,7 +475,7 @@ export function NewMessage({ team, onClose }: { team: TeamDetail; onClose: () =>
       {others.length ? (
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); act.mutate(() => openDirect(team.id, picked), { onSuccess: (to) => { onClose(); navigate(to) } }) }}>
           <fieldset><legend className="mb-2 text-soft">Pick one person, or up to 8.</legend>
-            {others.map((m) => <label key={m.userId} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl px-2 font-semibold hover:bg-mist"><input type="checkbox" checked={picked.includes(m.userId)} disabled={picked.length >= 8 && !picked.includes(m.userId)} onChange={(e) => setPicked(e.target.checked ? [...picked, m.userId] : picked.filter((p) => p !== m.userId))} className="size-5" /><Avatar name={m.name} online={m.online} />{m.name}</label>)}
+            {others.map((m) => <label key={m.userId} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl px-2 font-semibold hover:bg-mist"><input type="checkbox" checked={picked.includes(m.userId)} disabled={picked.length >= 8 && !picked.includes(m.userId)} onChange={(e) => setPicked(e.target.checked ? [...picked, m.userId] : picked.filter((p) => p !== m.userId))} className="size-5" /><Avatar name={m.name} id={m.userId} online={m.online} />{m.name}</label>)}
           </fieldset>
           <Button type="submit" disabled={!picked.length || act.isPending} className="w-full">Start talking</Button>
         </form>

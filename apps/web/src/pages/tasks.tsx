@@ -32,12 +32,12 @@ export function MyTasks() {
   ]
   return (
     <Page title="My tasks" action={maker && <Button onClick={() => newTask.set({})}>New task</Button>}>
-      {mine.tasks.length === 0 ? <Empty title="Nothing on your plate"><p>Tasks people give you, or that you take on yourself, show up here in the order they're due.</p></Empty> : (
+      {mine.tasks.length === 0 ? <Empty art="tasks" title="Nothing on your plate"><p>Tasks people give you, or that you take on yourself, show up here in the order they're due.</p></Empty> : (
         <div className="grid grid-cols-1 gap-3">
           {groups.map(([title, belongs]) => {
             const rows = mine.tasks.filter((t) => belongs(t.dueOn))
             return rows.length > 0 && (
-              <section key={title} aria-label={title} className="rounded-3xl bg-white p-3 sm:p-4">
+              <section key={title} aria-label={title} className="rounded-3xl bg-panel p-3 sm:p-4">
                 <h2 className="px-2 pt-1 pb-1 text-2xl">{title}</h2>
                 <ul>{rows.map((t) => <TaskLine key={t.id} task={t} where done={mine.isDone(t)} canEdit={maker} onTicked={mine.tick(t)} />)}</ul>
               </section>

@@ -39,6 +39,8 @@ These show the real app, filled with sample data.
 | **Board** | **Timeline** |
 | ![A board with To do, In progress, Review and Done columns](docs/images/board.webp) | ![Tasks as bars over the days, with arrows between those that wait for each other](docs/images/timeline.webp) |
 
+![The same Home at night: dark panels and glowing balloons over a night sky](docs/images/home-night.webp)
+
 <p align="center">
   <img src="docs/images/phone-home.webp" alt="Home on a phone" width="30%">
   <img src="docs/images/phone-chat.webp" alt="A group chat on a phone" width="30%">
@@ -51,6 +53,10 @@ These show the real app, filled with sample data.
 |---|---|
 | **Teams** | Roles, and invites by link, QR code or short code, for a whole team or one group |
 | **Chat** | Groups, direct messages, replies, mentions, reactions, pins, files, formatting, polls, events, forwarding, send later, save and remind me |
+| **Skies** | Day, golden hour, monsoon, night and a plain high-contrast one. It can follow your device or the sun |
+| **Balloons** | 16 shapes in 7 colours and 8 for festivals. A small cloud shows late work, and goals rise in a hot-air balloon |
+| **Stickers** | 20 with Puff the cloud, in two packs |
+| **Profiles** | A picture, a banner, a few words, and badges for helping the team |
 | **Calls** | Voice, camera and screen sharing for up to 6 people, from any group or direct message |
 | **Recordings** | Up to 5 minutes of voice or 1 minute of your screen, played right in the chat |
 | **Tasks** | Boards with your own columns and fields, backlog, sprints, list, calendar, timeline and hill views, repeating tasks, templates, subtasks, linked tasks |
@@ -111,6 +117,7 @@ They live in `.env` on your computer, and in the dashboard of your hosting servi
 | `OPERATOR_NAME`, `CONTACT_EMAIL` | Before others use it | Shown in the privacy policy and terms |
 | `LIVE_URL`, `PROXY_SECRET` | With Vercel and Render | Connect the two safely |
 | `TURN_URL`, `TURN_USERNAME`, `TURN_PASSWORD` | No | A relay for calls on strict networks |
+| `SENTRY_DSN` | No | Where faults are reported. Names, addresses and anything people wrote are taken out first |
 
 ## Put it online
 
@@ -126,9 +133,18 @@ The pages run on Vercel, the server on Render and the database on Neon. All thre
 
 **What the free plans mean**
 
-- The server sleeps after 15 quiet minutes and takes about a minute to wake. Scheduled messages and reminders wait until then.
+- The server sleeps after 15 quiet minutes and takes about a minute to wake. Scheduled messages and reminders wait until then. While it is awake it only asks the database when something is due, so the database can sleep too.
 - The database holds 1 GB, including files.
 - Calls between some mobile or office networks need a relay, which isn't included.
+
+### Nightly backup
+
+[`backup.yml`](.github/workflows/backup.yml) copies the database every night, restores the copy into an empty database to prove it works, locks it with your password and keeps it on GitHub for 30 days. Add two secrets under Settings, Secrets and variables, Actions:
+
+- `BACKUP_DATABASE_URL`: the direct Neon address
+- `BACKUP_PASSWORD`: at least 20 characters. Keep it in a password manager too. Without it, nobody can open a backup, including you
+
+In a public repository other people can download the locked file, so use a long random password. To open one: `gpg -d collabtask.gpg > collabtask.dump`, then `pg_restore --no-owner -d YOUR_DATABASE collabtask.dump`.
 
 **Before other people use it**, fill in `OPERATOR_NAME` and `CONTACT_EMAIL`, and have someone qualified read `/privacy`, `/cookies` and `/terms`. They describe what this code does, but they aren't legal advice.
 
@@ -139,6 +155,8 @@ npm run check      # types
 npm test           # server, against a temporary database
 npm run test:e2e   # two people in two browsers, with calls and recordings
 ```
+
+GitHub runs all three on every pull request. The pictures were made with AI image tools for this project.
 
 ## Where things are
 

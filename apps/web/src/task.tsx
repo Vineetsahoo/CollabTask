@@ -25,7 +25,7 @@ export const PriorityMark = ({ priority, named }: { priority: Priority; named?: 
 export const Due = ({ task }: { task: Pick<TaskSummary, 'dueOn' | 'kind'> }) => {
   if (!task.dueOn) return null
   const now = task.kind !== 'done' && task.dueOn <= localDay()
-  return <time dateTime={task.dueOn} className={`inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap ${now ? 'rounded-full bg-coral px-2.5 py-0.5 text-ink' : 'text-soft'}`}>{isLate(task) ? `Late, ${dateOf(task.dueOn)}` : dayName(task.dueOn)}</time>
+  return <time dateTime={task.dueOn} className={`inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap ${now ? 'rounded-full bg-coral px-2.5 py-0.5 text-deep' : 'text-soft'}`}>{isLate(task) ? `Late, ${dateOf(task.dueOn)}` : dayName(task.dueOn)}</time>
 }
 
 /** The small facts about a task, on a card or in a row. */
@@ -206,7 +206,7 @@ function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClo
       <Time t={t} />
 
       <section aria-label="Files">
-        <Head action={<label className="press inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-4 font-bold ring-1 ring-line ring-inset hover:bg-mist has-focus-visible:outline-3 has-focus-visible:outline-sky"><Paperclip aria-hidden className="size-4" />Add files<input type="file" multiple className="sr-only" onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = '' }} /></label>}>Files</Head>
+        <Head action={<label className="press inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-panel px-4 font-bold ring-1 ring-line ring-inset hover:bg-mist has-focus-visible:outline-3 has-focus-visible:outline-sky"><Paperclip aria-hidden className="size-4" />Add files<input type="file" multiple className="sr-only" onChange={(e) => { void attach([...(e.target.files ?? [])]); e.target.value = '' }} /></label>}>Files</Head>
         {t.files.length ? <Files files={t.files} onRemove={edit ? (f) => act.mutate(() => api('DELETE', `/files/${f.id}`)) : undefined} /> : <p className="text-soft">Up to 5 MB each.</p>}
       </section>
 
@@ -227,14 +227,14 @@ function TaskBody({ t, team, onClose }: { t: TaskDetail; team: TeamDetail; onClo
 
       <section aria-label="Comments and history">
         <div className="mb-3 flex w-fit gap-1 rounded-full bg-haze p-1">
-          {(['comments', 'history'] as const).map((x) => <button key={x} type="button" aria-pressed={tab === x} onClick={() => setTab(x)} className="press min-h-10 rounded-full px-4 font-bold aria-pressed:bg-white">{x === 'comments' ? `Comments ${t.comment.length || ''}` : 'History'}</button>)}
+          {(['comments', 'history'] as const).map((x) => <button key={x} type="button" aria-pressed={tab === x} onClick={() => setTab(x)} className="press min-h-10 rounded-full px-4 font-bold aria-pressed:bg-panel">{x === 'comments' ? `Comments ${t.comment.length || ''}` : 'History'}</button>)}
         </div>
         {tab === 'history' ? <TaskHistory t={t} team={team} /> : (
           <>
             <ul className="mb-3 space-y-4">
               {t.comment.map((c) => (
                 <li key={c.id} className="settle flex gap-3">
-                  <Avatar name={c.author?.name ?? '?'} />
+                  <Avatar name={c.author?.name ?? '?'} id={c.author?.userId} />
                   <div className="min-w-0 flex-1"><p className="flex items-baseline gap-2"><strong>{c.author?.name ?? 'Someone who left'}</strong><time dateTime={c.createdAt} className="text-sm text-soft">{when(c.createdAt)}</time></p><div className="leading-relaxed break-words"><Words text={c.body} mentions={c.mentions} me={me} /></div></div>
                   {(c.author?.userId === me || project?.canManage) && <button type="button" aria-label={`Delete comment by ${c.author?.name ?? 'someone who left'}`} onClick={() => act.mutate(() => api('DELETE', `/comments/${c.id}`))} className="press grid size-10 shrink-0 place-items-center rounded-full text-soft hover:bg-mist"><Trash2 aria-hidden className="size-4" /></button>}
                 </li>
@@ -292,7 +292,7 @@ function TaskHistory({ t, team }: { t: TaskDetail; team: TeamDetail }) {
   if (!log.data) return <Loading />
   return (
     <>
-      <ul className="space-y-3">{log.data.pages.flat().map((a) => <li key={a.id} className="flex gap-3"><Avatar name={a.actor?.name ?? 'Workflow'} className="size-8 text-xs" /><p className="min-w-0 flex-1 pt-1 break-words"><Sentence a={a} short /></p><time dateTime={a.at} className="pt-1 text-sm whitespace-nowrap text-soft">{when(a.at)}</time></li>)}</ul>
+      <ul className="space-y-3">{log.data.pages.flat().map((a) => <li key={a.id} className="flex gap-3"><Avatar name={a.actor?.name ?? 'Workflow'} id={a.actor?.userId} className="size-8 text-xs" /><p className="min-w-0 flex-1 pt-1 break-words"><Sentence a={a} short /></p><time dateTime={a.at} className="pt-1 text-sm whitespace-nowrap text-soft">{when(a.at)}</time></li>)}</ul>
       {log.hasNextPage && <Button look="quiet" className="mt-4" onClick={() => void log.fetchNextPage()}>Show older</Button>}
     </>
   )

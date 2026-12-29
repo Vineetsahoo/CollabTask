@@ -1,6 +1,6 @@
 {
   "name": "@collabtask/web",
-  "version": "2.0.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@collabtask/shared": "^2.0.0",
+    "@collabtask/shared": "^2.3.0",
     "@dnd-kit/dom": "^0.5.4",
     "@dnd-kit/helpers": "^0.5.4",
     "@dnd-kit/react": "^0.5.4",

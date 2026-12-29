@@ -1,5 +1,6 @@
 import { shiftDay, type ProjectDetail, type TaskSummary, type TeamDetail } from '@collabtask/shared'
 import { useQuery } from '@tanstack/react-query'
+import { BalloonArt } from '../art.tsx'
 import { Copy, Download, ExternalLink, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -8,7 +9,7 @@ import { api, configQuery, decisionsQuery, formQuery, queries } from '../api.ts'
 import { dateOf, isLate, localDay, plural, when } from '../format.ts'
 import { useTaskLink } from '../state.ts'
 import { canTake } from '../task.tsx'
-import { Avatar, BALLOONS, Button, ConfirmButton, Empty, Failed, Field, INPUT, Loading, useAct } from '../ui.tsx'
+import { Avatar, Button, ConfirmButton, Empty, Failed, Field, INPUT, Loading, useAct } from '../ui.tsx'
 import { DecideWindow } from './talk.tsx'
 
 // ---- Timeline ----
@@ -36,7 +37,7 @@ export function Timeline({ tasks }: { tasks: TaskSummary[] }) {
     return [{ key: `${id}-${d.t.id}`, clash: a.to >= d.from, path: `M${from[0]} ${from[1]} C${from[0] + 26} ${from[1]}, ${to[0] - 26} ${to[1]}, ${to[0]} ${to[1]}` }]
   }))
   return (
-    <section aria-label="Timeline" className="rounded-3xl bg-white p-3 sm:p-4">
+    <section aria-label="Timeline" className="rounded-3xl bg-panel p-3 sm:p-4">
       <div ref={scroll} tabIndex={0} role="group" aria-label="Tasks over time, scroll sideways" className="scroll-thin overflow-x-auto pb-2">
         <div className="relative" style={{ width: days * DAY }}>
           <div aria-hidden className="flex h-14 text-sm">
@@ -53,7 +54,7 @@ export function Timeline({ tasks }: { tasks: TaskSummary[] }) {
                 const width = (between(from, to) + 1) * DAY - 6, done = t.kind === 'done'
                 return (
                   <li key={t.id} className="absolute flex items-center" style={{ top: i * ROW + 7, left: x(from) + 3, height: ROW - 14 }}>
-                    <Link to={link(t.id)} title={`${t.title}, ${from === to ? dateOf(to) : `${dateOf(from)} to ${dateOf(to)}`}`} style={{ width }} className={`press flex h-full shrink-0 items-center rounded-xl ${done ? 'bg-lime' : isLate(t) ? 'bg-coral' : 'bg-[#a9c7ff]'}`}>
+                    <Link to={link(t.id)} title={`${t.title}, ${from === to ? dateOf(to) : `${dateOf(from)} to ${dateOf(to)}`}`} style={{ width }} className={`press flex h-full shrink-0 items-center rounded-xl ${done ? 'bg-lime text-deep' : isLate(t) ? 'bg-coral text-deep' : 'bg-[#a9c7ff]'}`}>
                       <span className={`sticky left-2 px-2.5 font-bold whitespace-nowrap ${done ? 'line-through' : ''}`}>{t.title}{t.blocked && <span className="font-medium"> (waiting)</span>}<span className="sr-only">, {dateOf(from)} to {dateOf(to)}{done ? ', done' : isLate(t) ? ', late' : ''}</span></span>
                     </Link>
                   </li>
@@ -118,15 +119,15 @@ export function Hill({ p, tasks }: { p: ProjectDetail; tasks: TaskSummary[] }) {
                   pause.current = setTimeout(() => { save(t.id, next); setHeld(null) }, 500)
                 }}
               >
-                <span className="max-w-full rounded-xl bg-white px-2.5 py-1.5 text-center text-sm leading-tight font-bold text-ink shadow-[0_10px_24px_-10px_#06205e]"><span className="line-clamp-2 break-words">{t.title}</span></span>
-                <img src={BALLOONS[p.look]} alt="" draggable={false} className="h-14 w-auto" /><span aria-hidden className="w-0.5 bg-ink/60" style={{ height: low }} />
+                <span className="max-w-full rounded-xl bg-panel px-2.5 py-1.5 text-center text-sm leading-tight font-bold text-ink shadow-[0_10px_24px_-10px_#06205e]"><span className="line-clamp-2 break-words">{t.title}</span></span>
+                <BalloonArt look={p.look} shape={p.shape} className="w-11" /><span aria-hidden className="w-0.5 bg-ink/60" style={{ height: low }} />
               </div>
             )
           })}
         </div>
-        <div className="relative -mx-6 grid grid-cols-2 bg-lime pb-4 text-center font-extrabold text-ink sm:-mx-20"><span>Still working it out</span><span>Getting it done</span></div>
+        <div className="relative -mx-6 grid grid-cols-2 bg-lime pb-4 text-center font-extrabold text-deep sm:-mx-20"><span>Still working it out</span><span>Getting it done</span></div>
       </section>
-      <section aria-labelledby="on-hill" className="rounded-3xl bg-white p-4 sm:p-5">
+      <section aria-labelledby="on-hill" className="rounded-3xl bg-panel p-4 sm:p-5">
         <h2 id="on-hill" className="px-2 text-2xl">On the hill</h2>
         {on.length ? (
           <ul className="mt-2">{on.map((t) => (
@@ -153,12 +154,12 @@ export function Decisions({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
   return (
     <>
       {!decisions.data.length ? <Empty title="Nothing decided yet"><p>When the group agrees on something in chat, open that message's menu and pick “We decided this”. It lands here, so nobody has to ask twice.</p>{add}</Empty> : (
-        <section aria-labelledby="decided" className="max-w-4xl rounded-3xl bg-white p-4 sm:p-6">
+        <section aria-labelledby="decided" className="max-w-4xl rounded-3xl bg-panel p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3"><h2 id="decided" className="text-2xl">What was decided</h2>{add}</div>
           <ol className="mt-4 divide-y divide-line">
             {decisions.data.map((d) => (
               <li key={d.id} className="settle flex items-start gap-4 py-4">
-                <Avatar name={d.by?.name ?? '?'} />
+                <Avatar name={d.by?.name ?? '?'} id={d.by?.userId} />
                 <div className="min-w-0 flex-1"><p className="text-xl leading-snug font-bold break-words whitespace-pre-wrap">{d.text}</p><p className="mt-1 text-soft">{d.by?.name ?? 'Someone who left'}, {when(d.at)}{d.source && <>, in <Link to={`/t/${team.id}/chat/${d.source.channelId}?thread=${d.source.messageId}`} className="font-bold text-sky-deep underline underline-offset-4">{d.source.channelName}</Link></>}</p></div>
                 {d.canRemove && <ConfirmButton look="bare" className="px-3" aria-label="Remove this decision" title="Remove this decision?" detail="It leaves this list for everyone. The message it came from stays." action="Remove" onConfirm={() => act.mutate(() => api('DELETE', `/decisions/${d.id}`))}><Trash2 aria-hidden className="size-5" /></ConfirmButton>}
               </li>
@@ -199,7 +200,7 @@ export function Requests({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
   const copy = () => navigator.clipboard?.writeText(f!.url).then(() => toast('Link copied.'), () => toast('Select the link and copy it.')) ?? toast('Select the link and copy it.')
   return (
     <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[1fr_22rem]">
-      <section aria-labelledby="sent" className="rounded-3xl bg-white p-4 sm:p-6">
+      <section aria-labelledby="sent" className="rounded-3xl bg-panel p-4 sm:p-6">
         <h2 id="sent" className="text-2xl">Waiting for an answer{f && f.entries.length > 0 && <span className="font-semibold text-soft"> {f.entries.length}</span>}</h2>
         {f?.entries.length ? (
           <ul className="mt-2 divide-y divide-line">
@@ -219,7 +220,7 @@ export function Requests({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
           </ul>
         ) : <p className="mt-2 text-soft">Nothing right now. New ones show up here, and you get a notification.</p>}
       </section>
-      <section aria-label="The form" className="space-y-5 rounded-3xl bg-white p-5 sm:p-6">
+      <section aria-label="The form" className="space-y-5 rounded-3xl bg-panel p-5 sm:p-6">
         {changing || !f ? settings : (
           <>
             <div><h2 className="text-2xl break-words">{f.title}</h2>{f.intro && <p className="mt-2 break-words whitespace-pre-wrap text-soft">{f.intro}</p>}</div>

@@ -1,6 +1,6 @@
 {
   "name": "@collabtask/server",
-  "version": "2.0.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,10 +10,11 @@
     "migration": "drizzle-kit generate"
   },
   "dependencies": {
-    "@collabtask/shared": "^2.0.0",
+    "@collabtask/shared": "^2.3.0",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.1",
     "@fastify/static": "^11.0.0",
+    "@sentry/node": "^11.29.0",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",

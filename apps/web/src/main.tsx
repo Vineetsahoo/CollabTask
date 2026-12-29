@@ -11,6 +11,9 @@ import { Recover, SignIn, SignUp } from './pages/account.tsx'
 import { NotFound, PageError } from './pages/oops.tsx'
 import { Landing } from './pages/landing.tsx'
 import { EnterCode, Join } from './pages/join.tsx'
+import { Party } from './art.tsx'
+import { useSkyKeeper } from './sky.tsx'
+import { reportProblems } from './problem.ts'
 import { Loading } from './ui.tsx'
 import './styles.css'
 
@@ -20,7 +23,10 @@ const ring = (from: { channelId: string; teamId: string; name: string }) => void
 })
 const onSocket = (s: Parameters<typeof wireCalls>[0]) => wireCalls(s, ring)
 
+reportProblems()
+
 function Root() {
+  useSkyKeeper()
   useLive(auth.useSession().data?.user.id, onSocket)
   const inTeam = useLocation().pathname.startsWith('/t/')
   const toasts = useRef<HTMLDivElement>(null)
@@ -35,7 +41,8 @@ function Root() {
       {!inTeam && <CallBar />}
       <Outlet />
       <CallSound />
-      <div ref={toasts} popover="manual" className="toasts"><Toaster position="bottom-right" offset={{ bottom: 96, right: 24 }} mobileOffset={{ bottom: 84 }} toastOptions={{ style: { fontFamily: 'inherit', fontSize: '1rem', background: '#0a1230', color: '#fff', border: 0 } }} /></div>
+      <Party />
+      <div ref={toasts} popover="manual" className="toasts"><Toaster position="bottom-right" offset={{ bottom: 96, right: 24 }} mobileOffset={{ bottom: 84 }} toastOptions={{ style: { fontFamily: 'inherit', fontSize: '1rem', background: 'var(--color-solid)', color: '#fff', border: 0 } }} /></div>
     </>
   )
 }

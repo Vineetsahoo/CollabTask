@@ -22,6 +22,8 @@ export class Tell {
   people = new Set<string>()
   /** Sent to phones and computers that allow it, after everything is saved. */
   alerts: Alert[] = []
+  /** Something was saved that has to happen at this time. */
+  due: Date[] = []
 }
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
@@ -39,6 +41,8 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
   // shortcut: online status lives in this one process, use a shared store before running several.
   const online = new Map<string, number>()
   const tickets = new Map<string, { userId: string; until: number }>()
+  /** Set by the clock once it runs. */
+  let wake: (at: Date) => void = () => {}
   const toPeople = (userIds: string[]) => io.to(userIds.map(userRoom))
 
   const channelPeople = async (id: string) =>
@@ -97,11 +101,15 @@ export function createLive(httpServer: HttpServer, publicUrl: string, db: Databa
     },
     isOnline: (userId: string) => online.has(userId),
     onlineNow: () => [...online.keys()],
+    onDue: (listener: (at: Date) => void) => { wake = listener },
 
     /** Saves first, then announces. If saving fails, nobody is told anything. */
     async save<T>(change: (tx: Tx, tell: Tell) => Promise<T>): Promise<T> {
       const tell = new Tell()
       const result = await db.transaction((tx) => change(tx, tell))
+      // A task may now be due. Looked at once, a little later, so a burst of changes costs one look.
+      if (tell.projects.size) tell.due.push(new Date(Date.now() + 15 * 60_000))
+      tell.due.forEach((at) => wake(at))
       // The change is already safe, so a failed announcement must not look like a failed save.
       await announce(tell).catch((error) => console.error('Could not announce a change:', error))
       // Not waited for: a slow alert service must not slow down sending a message.

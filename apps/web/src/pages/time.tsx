@@ -33,19 +33,19 @@ export function TimePage() {
     <Page title="Time" action={<Button onClick={() => setAdding(true)}>Add time</Button>}>
       <div className="mb-3 max-w-md empty:hidden"><RunningTimer /></div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="flex items-center rounded-full bg-haze p-1"><button type="button" aria-label="Week before" onClick={() => setBack(back + 1)} className="press grid size-10 place-items-center rounded-full hover:bg-white"><ChevronLeft aria-hidden /></button><strong className="min-w-40 text-center" aria-live="polite">{back === 0 ? 'This week' : `${dateOf(from)} to ${dateOf(to)}`}</strong><button type="button" aria-label="Week after" disabled={back === 0} onClick={() => setBack(back - 1)} className="press grid size-10 place-items-center rounded-full enabled:hover:bg-white disabled:opacity-35"><ChevronRight aria-hidden /></button></div>
+        <div className="flex items-center rounded-full bg-haze p-1"><button type="button" aria-label="Week before" onClick={() => setBack(back + 1)} className="press grid size-10 place-items-center rounded-full hover:bg-panel"><ChevronLeft aria-hidden /></button><strong className="min-w-40 text-center" aria-live="polite">{back === 0 ? 'This week' : `${dateOf(from)} to ${dateOf(to)}`}</strong><button type="button" aria-label="Week after" disabled={back === 0} onClick={() => setBack(back - 1)} className="press grid size-10 place-items-center rounded-full enabled:hover:bg-panel disabled:opacity-35"><ChevronRight aria-hidden /></button></div>
         {team.role !== 'guest' && <label className="flex min-h-11 cursor-pointer items-center gap-2.5 px-2 font-semibold"><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} className="size-5" />Everyone's time</label>}
       </div>
-      {time.isPending ? <Loading /> : !rows.length ? <Empty title="No time here yet"><p>Open a task and start its timer, or add the hours afterwards.</p></Empty> : (
+      {time.isPending ? <Loading /> : !rows.length ? <Empty art="tasks" title="No time here yet"><p>Open a task and start its timer, or add the hours afterwards.</p></Empty> : (
         <div className="grid items-start gap-3 lg:grid-cols-[1.6fr_1fr]">
-          <div className="rounded-3xl bg-white p-4 sm:p-6">
+          <div className="rounded-3xl bg-panel p-4 sm:p-6">
             {[...days].map(([day, all]) => (
               <section key={day} aria-label={longDayName(day)} className="not-first:mt-6">
                 <h2 className="flex justify-between text-xl"><span>{longDayName(day)}</span><span>{duration(all.reduce((n, e) => n + e.minutes, 0))}</span></h2>
                 <ul className="mt-1">
                   {all.map((e) => (
                     <li key={e.id} className="flex min-h-14 items-center gap-3 border-t border-line py-2">
-                      {everyone && <Avatar name={e.person.name} className="size-9 text-xs" />}
+                      {everyone && <Avatar name={e.person.name} id={e.person.userId} className="size-9 text-xs" />}
                       <Link to={link(e.taskId)} className="min-w-0 flex-1 rounded-md"><span className="block font-bold break-words">{e.taskTitle}</span><span className="text-sm text-soft">{everyone && `${e.person.name}, `}{e.projectName}, {clock(e.startedAt)} to {e.endedAt ? clock(e.endedAt) : 'now'}{e.note && `. ${e.note}`}</span></Link>
                       <strong className="whitespace-nowrap">{duration(e.minutes)}</strong>
                       {e.person.userId === me && e.endedAt && <button type="button" aria-label={`Delete ${duration(e.minutes)} on ${e.taskTitle}`} onClick={() => act.mutate(() => api('DELETE', `/time/${e.id}`))} className="press grid size-10 place-items-center rounded-full text-soft hover:bg-mist"><Trash2 aria-hidden className="size-4" /></button>}
@@ -56,9 +56,9 @@ export function TimePage() {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-3">
-            <section className="rounded-3xl bg-ink p-6 text-white"><h2 className="text-lg font-semibold">{everyone ? 'Everyone together' : 'You'}</h2><p className="mt-1 text-5xl font-extrabold tracking-tighter [font-stretch:120%]">{duration(total)}</p></section>
-            <section className="rounded-3xl bg-white p-5 sm:p-6"><h2 className="mb-4 text-2xl">By project</h2><NameBars rows={sum((e) => e.projectName)} unit={duration} /></section>
-            {everyone && <section className="rounded-3xl bg-white p-5 sm:p-6"><h2 className="mb-4 text-2xl">By person</h2><NameBars rows={sum((e) => e.person.name)} unit={duration} /></section>}
+            <section className="rounded-3xl bg-solid p-6 text-white"><h2 className="text-lg font-semibold">{everyone ? 'Everyone together' : 'You'}</h2><p className="mt-1 text-5xl font-extrabold tracking-tighter [font-stretch:120%]">{duration(total)}</p></section>
+            <section className="rounded-3xl bg-panel p-5 sm:p-6"><h2 className="mb-4 text-2xl">By project</h2><NameBars rows={sum((e) => e.projectName)} unit={duration} /></section>
+            {everyone && <section className="rounded-3xl bg-panel p-5 sm:p-6"><h2 className="mb-4 text-2xl">By person</h2><NameBars rows={sum((e) => e.person.name)} unit={duration} /></section>}
           </div>
         </div>
       )}

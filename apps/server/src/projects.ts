@@ -9,7 +9,7 @@ import { HttpError, parseId, requireMaker, requireMember, requireProject, type D
 import type { Database } from './db.ts'
 import { record, visibleProject } from './history.ts'
 import type { Live } from './live.ts'
-import { boardColumn, project, projectField, projectGuest, projectTemplate, sprint, task, teamMember } from './schema.ts'
+import { boardColumn, project, projectField, projectGuest, projectTemplate, sprint, task, teamMember, user } from './schema.ts'
 
 type TeamParams = { Params: { teamId: string } }
 type ProjectParams = { Params: { projectId: string } }
@@ -32,9 +32,10 @@ export function projectRoutes(app: FastifyInstance, db: Database, live: Live) {
     const { team, role } = await requireMember(db, req.params.teamId, req.userId)
     return db
       .select({
-        id: project.id, name: project.name, key: project.key, look: project.look,
+        id: project.id, name: project.name, key: project.key, look: project.look, shape: project.shape,
         total: sql<number>`count(${task.id})::int`,
         done: sql<number>`(count(${task.id}) filter (where ${boardColumn.kind} = 'done'))::int`,
+        late: sql<number>`(count(${task.id}) filter (where ${boardColumn.kind} <> 'done' and ${task.dueOn} < (now() at time zone (select ${user.timeZone} from ${user} where ${user.id} = ${req.userId}))::date))::int`,
         next: sql<string | null>`(array_agg(${task.title} order by ${task.dueOn} asc nulls last, ${boardColumn.position}, ${task.position}) filter (where ${boardColumn.kind} <> 'done'))[1]`,
       })
       .from(project)
@@ -78,7 +79,7 @@ export function projectRoutes(app: FastifyInstance, db: Database, live: Live) {
       db.select({ id: projectGuest.userId }).from(projectGuest).where(eq(projectGuest.projectId, p.id)),
       db.select({ id: projectField.id, name: projectField.name, kind: projectField.kind, options: projectField.options }).from(projectField).where(eq(projectField.projectId, p.id)).orderBy(asc(projectField.createdAt), asc(projectField.name)),
     ])
-    return { id: p.id, teamId: p.teamId, name: p.name, key: p.key, look: p.look, columns, sprints: sprints.map(toSprint), guestIds: guests.map((g) => g.id), fields, canEdit, canManage }
+    return { id: p.id, teamId: p.teamId, name: p.name, key: p.key, look: p.look, shape: p.shape, columns, sprints: sprints.map(toSprint), guestIds: guests.map((g) => g.id), fields, canEdit, canManage }
   })
 
   app.patch<ProjectParams>('/api/projects/:projectId', async (req, reply) => {

@@ -16,6 +16,10 @@ const schema = z.object({
   TURN_URL: optional,
   TURN_USERNAME: optional,
   TURN_PASSWORD: optional,
+  /** Where faults are reported. The address is not a secret, but it lets anyone send reports, so it stays here. */
+  SENTRY_DSN: optional.pipe(z.url().optional()),
+  /** Filled in by Render: which version is running. */
+  RENDER_GIT_COMMIT: optional,
   PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 })
 export type Env = z.infer<typeof schema>

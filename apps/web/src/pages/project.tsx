@@ -1,10 +1,11 @@
-import { FIELD_KINDS, PRIORITIES, LOOKS, TEMPLATES, type FieldKind, type ProjectField, type Column, type ColumnKind, type Look, type Priority, type ProjectDetail, type Sprint, type TaskSummary, type TeamDetail } from '@collabtask/shared'
+import { FESTIVE, FIELD_KINDS, PRIORITIES, LOOKS, SHAPES, TEMPLATES, type BalloonShape, type FieldKind, type ProjectField, type Column, type ColumnKind, type Look, type Priority, type ProjectDetail, type Sprint, type TaskSummary, type TeamDetail } from '@collabtask/shared'
 import { CollisionPriority } from '@dnd-kit/abstract'
 import { PointerActivationConstraints, PointerSensor, KeyboardSensor } from '@dnd-kit/dom'
 import { move } from '@dnd-kit/helpers'
 import { DragDropProvider, useDroppable } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { useQuery } from '@tanstack/react-query'
+import { BalloonArt, isFestive, LOOK_COLORS, LOOK_NAMES, SHAPE_NAMES } from '../art.tsx'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, useNavigate, useParams } from 'react-router'
@@ -15,7 +16,7 @@ import { addDays, dateOf, isLate, localDay, plural } from '../format.ts'
 import { fly } from '../motion.ts'
 import { newTask, useTaskLink, useTeam } from '../state.ts'
 import { canTake, Due, PRIORITY_NAMES, PriorityMark, TaskFacts, TaskLine } from '../task.tsx'
-import { Avatar, Balloon, BALLOONS, Button, ButtonLink, ConfirmButton, Dialog, Empty, ErrorNote, Failed, Field, INPUT, Loading, Page, TAB, Tabs, TaskTick, useAct } from '../ui.tsx'
+import { Avatar, Balloon, Button, ButtonLink, ConfirmButton, Dialog, Empty, ErrorNote, Failed, Field, INPUT, Loading, Page, TAB, Tabs, TaskTick, useAct } from '../ui.tsx'
 import { Lift } from './home.tsx'
 import { Month } from './calendar.tsx'
 import { Decisions, Hill, Requests, Timeline } from './plan.tsx'
@@ -39,24 +40,36 @@ export function Projects() {
   )
 }
 
-const LookPicker = ({ value, onChange }: { value: Look; onChange: (look: Look) => void }) => (
-  <fieldset><legend className="mb-1.5 font-bold">Balloon</legend>
-    <div className="sky on-sky flex justify-center gap-3 rounded-3xl p-4">
-      {LOOKS.map((look) => (
-        <label key={look} className="relative cursor-pointer rounded-3xl p-3 has-checked:bg-white/25 has-focus-visible:outline-3 has-focus-visible:outline-white">
-          <input type="radio" name="look" value={look} checked={value === look} onChange={() => onChange(look)} aria-label={{ coral: 'Coral', lime: 'Lime', white: 'White' }[look]} className="absolute inset-0 cursor-pointer opacity-0" />
-          <img src={BALLOONS[look]} alt="" className="h-28 w-auto" />
-        </label>
-      ))}
+/** Shape first, then colour, shown on the sky you have now. */
+function BalloonPicker({ look, shape, onChange }: { look: Look; shape: BalloonShape; onChange: (look: Look, shape: BalloonShape) => void }) {
+  const own = isFestive(shape)
+  const pick = 'press relative grid cursor-pointer place-items-center rounded-2xl has-checked:bg-lime-soft has-checked:ring-2 has-checked:ring-ink has-focus-visible:outline-3 has-focus-visible:outline-focus hover:bg-mist'
+  const choose = (all: readonly BalloonShape[]) => all.map((s) => (
+    <label key={s} title={SHAPE_NAMES[s]} className={`${pick} aspect-square p-1.5`}>
+      <input type="radio" name="shape" value={s} checked={shape === s} onChange={() => onChange(look, s)} aria-label={SHAPE_NAMES[s]} className="absolute inset-0 cursor-pointer opacity-0" />
+      <span className="mini mini-big"><BalloonArt look={look} shape={s} /></span>
+    </label>
+  ))
+  return (
+    <div className="space-y-4">
+      <div className="sky on-sky flex justify-center rounded-3xl pt-5"><div className="lift" style={{ '--p': 0, '--b': '92px', '--s': '26px' }}><Balloon look={look} shape={shape} /></div></div>
+      <fieldset><legend className="mb-1.5 font-bold">Balloon</legend><div className="grid grid-cols-6 gap-1 sm:grid-cols-8">{choose(SHAPES)}</div></fieldset>
+      <fieldset><legend className="mb-1.5 font-bold">For a festival</legend><div className="grid grid-cols-6 gap-1 sm:grid-cols-8">{choose(FESTIVE)}</div></fieldset>
+      {!own && (
+        <fieldset><legend className="mb-1.5 font-bold">Colour</legend>
+          <div className="flex flex-wrap gap-2.5">{LOOKS.map((l) => <label key={l} title={LOOK_NAMES[l]} className="press relative size-10 cursor-pointer rounded-full ring-1 ring-field ring-inset has-checked:ring-4 has-checked:ring-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus" style={{ background: LOOK_COLORS[l] }}><input type="radio" name="look" value={l} checked={look === l} onChange={() => onChange(l, shape)} aria-label={LOOK_NAMES[l]} className="absolute inset-0 cursor-pointer opacity-0" /></label>)}</div>
+        </fieldset>
+      )}
     </div>
-  </fieldset>
-)
+  )
+}
 
 export function NewProject({ team, onClose }: { team: TeamDetail; onClose: () => void }) {
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [key, setKey] = useState<string>()
   const [look, setLook] = useState<Look>('coral')
+  const [shape, setShape] = useState<BalloonShape>('round')
   const [template, setTemplate] = useState('plain')
   const saved = useQuery(templatesQuery(team.id)).data ?? []
   const [error, setError] = useState('')
@@ -70,7 +83,7 @@ export function NewProject({ team, onClose }: { team: TeamDetail; onClose: () =>
         className="space-y-5" onSubmit={(e) => {
           e.preventDefault()
           setBusy(true)
-          api<{ id: string }>('POST', `/teams/${team.id}/projects`, { name, key: key ?? guess, look, template })
+          api<{ id: string }>('POST', `/teams/${team.id}/projects`, { name, key: key ?? guess, look, shape, template })
             .then(async ({ id }) => { await queries.invalidateQueries({ queryKey: ['projects', team.id] }); onClose(); navigate(`/t/${team.id}/p/${id}/board`) }, (problem) => { setError(problem.message); setBusy(false) })
         }}
       >
@@ -83,7 +96,7 @@ export function NewProject({ team, onClose }: { team: TeamDetail; onClose: () =>
           </select>
           <TemplatePeek id={template} />
         </label>
-        <LookPicker value={look} onChange={setLook} />
+        <BalloonPicker look={look} shape={shape} onChange={(l, s) => { setLook(l); setShape(s) }} />
         <ErrorNote>{error}</ErrorNote>
         <Button type="submit" disabled={busy} className="w-full">Start project</Button>
       </form>
@@ -133,7 +146,7 @@ export function Project() {
     <div className={view === 'board' ? 'flex flex-col lg:h-[calc(100dvh-1.5rem-var(--call,0px))]' : ''}>
       <title>{`${p.name} | CollabTask`}</title>
       <header className="sky sky-top on-sky mb-3 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-3xl p-4 sm:px-6">
-        <div className="w-14 shrink-0"><div className="lift" style={{ '--p': 0, '--b': '54px', '--s': '14px' }}><Balloon look={p.look} /></div></div>
+        <div className="w-14 shrink-0"><div className="lift" style={{ '--p': 0, '--b': '54px', '--s': '14px' }}><Balloon look={p.look} shape={p.shape} /></div></div>
         <div className="min-w-0 flex-1 basis-48"><h1 className="text-3xl break-words sm:text-4xl">{p.name}</h1><p className="mt-2 font-semibold">{count.length ? `${done} of ${count.length} done` : 'No tasks yet'}{active && `. ${active.name} ends ${dateOf(active.endsOn!)}`}</p></div>
         <ButtonLink look="glass" to={`/t/${team.id}/pages?place=${projectId}`}>Pages</ButtonLink>
         {p.canEdit && <Button look="bright" onClick={() => newTask.set({ projectId })}>New task</Button>}
@@ -239,11 +252,11 @@ function Lane({ column: c, p, tasks, sprintId }: { column: Column; p: ProjectDet
   const over = c.wipLimit !== null && tasks.length > c.wipLimit
   return (
     <section ref={ref} aria-label={`${c.name}, ${plural(tasks.length, 'task')}`} className={`flex w-[min(19rem,84vw)] shrink-0 snap-center flex-col rounded-3xl transition-colors lg:max-h-full lg:w-auto lg:min-w-64 lg:flex-1 ${isDropTarget ? 'bg-lime-soft' : 'bg-haze'}`}>
-      <h2 className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2 text-lg"><span className="min-w-0 break-words">{c.name}</span><span title={c.wipLimit ? `Try to keep this to ${c.wipLimit}` : undefined} className={`text-base font-bold whitespace-nowrap ${over ? 'rounded-full bg-coral px-2.5' : 'text-soft'}`}>{tasks.length}{c.wipLimit !== null && `/${c.wipLimit}`}{over && <span className="sr-only"> (over the limit)</span>}</span></h2>
+      <h2 className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2 text-lg"><span className="min-w-0 break-words">{c.name}</span><span title={c.wipLimit ? `Try to keep this to ${c.wipLimit}` : undefined} className={`text-base font-bold whitespace-nowrap ${over ? 'rounded-full bg-coral text-deep px-2.5' : 'text-soft'}`}>{tasks.length}{c.wipLimit !== null && `/${c.wipLimit}`}{over && <span className="sr-only"> (over the limit)</span>}</span></h2>
       <ul className="scroll-thin min-h-16 flex-1 space-y-2 overflow-y-auto px-2 pb-2">{tasks.map((t, i) => <Card key={t.id} task={t} lane={c.id} index={i} canEdit={p.canEdit} />)}</ul>
       {p.canEdit && (
         <form className="p-2 pt-0" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; const title = String(new FormData(form).get('title')); act.mutate(() => api('POST', `/projects/${p.id}/tasks`, { title, columnId: c.id, sprintId: sprintId ?? null }), { onSuccess: () => form.reset() }) }}>
-          <input name="title" required maxLength={200} aria-label={`Add a task to ${c.name}`} placeholder="Add a task" className="min-h-11 w-full rounded-2xl bg-transparent px-3 placeholder:text-soft hover:bg-white focus:bg-white" />
+          <input name="title" required maxLength={200} aria-label={`Add a task to ${c.name}`} placeholder="Add a task" className="min-h-11 w-full rounded-2xl bg-transparent px-3 placeholder:text-soft hover:bg-panel focus:bg-panel" />
         </form>
       )}
     </section>
@@ -256,11 +269,11 @@ function Card({ task: t, lane, index, canEdit }: { task: TaskSummary; lane: stri
   const navigate = useNavigate()
   return (
     // The link inside is what keyboards and screen readers use. The card itself is for the mouse and for dragging.
-    <li ref={ref} data-card={t.id} onClick={(e) => { if (!(e.target as Element).closest('a, button')) navigate(link(t.id)) }} className={`rounded-2xl bg-white p-3.5 ${canEdit ? 'cursor-grab touch-manipulation select-none active:cursor-grabbing' : 'cursor-pointer'} ${isDragging ? 'relative z-10 rotate-2 shadow-[0_24px_50px_-18px_#06205e88]' : 'shadow-[0_1px_0_#c3d2ec]'}`}>
+    <li ref={ref} data-card={t.id} onClick={(e) => { if (!(e.target as Element).closest('a, button')) navigate(link(t.id)) }} className={`rounded-2xl bg-panel p-3.5 ${canEdit ? 'cursor-grab touch-manipulation select-none active:cursor-grabbing' : 'cursor-pointer'} ${isDragging ? 'relative z-10 rotate-2 shadow-[0_24px_50px_-18px_#06205e88]' : 'shadow-[0_1px_0_#c3d2ec]'}`}>
       <div className="flex items-start gap-3">
         <TaskTick task={{ ...t, done: t.kind === 'done' }} disabled={!canEdit} />
         <Link to={link(t.id)} draggable={false} className={`min-w-0 flex-1 rounded-md leading-snug font-bold break-words ${t.kind === 'done' ? 'text-soft line-through' : ''}`}>{t.title}</Link>
-        {t.assignee && <span title={t.assignee.name}><Avatar name={t.assignee.name} className="size-7 text-[0.7rem]" /><span className="sr-only">{t.assignee.name}</span></span>}
+        {t.assignee && <span title={t.assignee.name}><Avatar name={t.assignee.name} id={t.assignee.userId} className="size-7 text-[0.7rem]" /><span className="sr-only">{t.assignee.name}</span></span>}
       </div>
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2"><TaskFacts task={t} />{t.kind !== 'done' && <Due task={t} />}</div>
     </li>
@@ -285,14 +298,14 @@ function Backlog({ p, tasks }: { p: ProjectDetail; tasks: TaskSummary[] }) {
   return (
     <div className="grid grid-cols-1 gap-3">
       {open.map((s) => { const mine = tasks.filter((t) => t.sprintId === s.id); return <SprintBox key={s.id} s={s} p={p} tasks={mine} next={open.filter((x) => x.state === 'planned')}>{rows(mine)}</SprintBox> })}
-      <section aria-labelledby="backlog" className="rounded-3xl bg-white p-4 sm:p-5">
+      <section aria-labelledby="backlog" className="rounded-3xl bg-panel p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 px-2"><h2 id="backlog" className="text-2xl">Backlog <span className="font-semibold text-soft">{loose.length}</span></h2>
           {p.canEdit && <Button look="quiet" disabled={act.isPending} onClick={() => act.mutate(() => api('POST', `/projects/${p.id}/sprints`, { name: `Sprint ${p.sprints.length + 1}` }))}>Plan a sprint</Button>}
         </div>
         {loose.length ? rows(loose) : <p className="px-2 pt-2 text-soft">Every open task is in a sprint. New ones land here.</p>}
       </section>
       {past.length > 0 && (
-        <section aria-labelledby="past" className="rounded-3xl bg-white p-4 sm:p-5">
+        <section aria-labelledby="past" className="rounded-3xl bg-panel p-4 sm:p-5">
           <h2 id="past" className="px-2 text-2xl">Finished sprints</h2>
           {past.map((s) => <details key={s.id} className="group border-line px-2 not-last:border-b"><summary className="flex min-h-14 items-center gap-3 font-bold">{s.name}<span className="font-medium text-soft">{s.startsOn && s.endsOn && `${dateOf(s.startsOn)} to ${dateOf(s.endsOn)}`}</span></summary><SprintChart id={s.id} />{rows(tasks.filter((t) => t.sprintId === s.id))}</details>)}
         </section>
@@ -312,7 +325,7 @@ function SprintBox({ s, p, tasks, next, children }: { s: Sprint; p: ProjectDetai
   const active = s.state === 'active'
   const close = { onSuccess: () => setOpen(null) }
   return (
-    <section aria-label={s.name} className={`settle rounded-3xl bg-white p-4 sm:p-5 ${active ? 'ring-3 ring-lime' : ''}`}>
+    <section aria-label={s.name} className={`settle rounded-3xl bg-panel p-4 sm:p-5 ${active ? 'ring-3 ring-lime' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-2">
         <div><h2 className="text-2xl">{s.name}</h2><p className="mt-1 text-soft">{active ? `${dateOf(s.startsOn!)} to ${dateOf(s.endsOn!)}${s.endsOn! < localDay() ? ', past its end date' : ''}. ` : ''}{done} of {tasks.length} done{points > 0 && `, ${points} points`}</p>{s.goal && <p className="mt-1 font-semibold">{s.goal}</p>}</div>
         {p.canEdit && <div className="flex flex-wrap gap-2"><Button look="bare" onClick={() => setOpen('edit')}>Edit</Button>{active ? <Button onClick={() => setOpen('finish')}>Finish sprint</Button> : <Button look="bright" disabled={!tasks.length} onClick={() => setOpen('start')}>Start sprint</Button>}</div>}
@@ -371,14 +384,14 @@ function List({ p, tasks, team }: { p: ProjectDetail; tasks: TaskSummary[]; team
   if (sort.down) rows.reverse()
   const chosen = rows.filter((t) => picked.has(t.id)).map((t) => t.id)
   const bulk = (body: object, done: string) => act.mutate(() => api('POST', `/projects/${p.id}/tasks/bulk`, { ids: chosen, ...body }), { onSuccess: () => { toast(`${plural(chosen.length, 'task')} ${done}.`); setPicked(new Set()) } })
-  if (!tasks.length) return <Empty title="No tasks here"><p>Nothing matches, or nothing has been added yet.</p></Empty>
+  if (!tasks.length) return <Empty art="search" title="No tasks here"><p>Nothing matches, or nothing has been added yet.</p></Empty>
   const menu = (label: string, options: [string, string][], change: (value: string) => object) => (
-    <select aria-label={label} value="" onChange={(e) => bulk({ changes: change(e.target.value) }, 'changed')} className="min-h-10 max-w-36 rounded-full bg-white px-3 font-bold text-ink"><option value="" disabled>{label}</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+    <select aria-label={label} value="" onChange={(e) => bulk({ changes: change(e.target.value) }, 'changed')} className="min-h-10 max-w-36 rounded-full bg-panel px-3 font-bold text-ink"><option value="" disabled>{label}</option>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
   )
   return (
     <>
       {chosen.length > 0 && (
-        <div role="group" aria-label="Change the picked tasks" className="settle sticky top-16 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-3xl bg-ink p-2.5 pl-5 text-white lg:top-3">
+        <div role="group" aria-label="Change the picked tasks" className="settle sticky top-16 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-3xl bg-solid p-2.5 pl-5 text-white lg:top-3">
           <strong className="mr-auto">{chosen.length} picked</strong>
           {menu('Move to', p.columns.map((c) => [c.id, c.name]), (columnId) => ({ columnId }))}
           {menu('Give to', [['none', 'No one'], ...canTake(team, p).map((m): [string, string] => [m.userId, m.name])], (v) => ({ assigneeId: v === 'none' ? null : v }))}
@@ -387,7 +400,7 @@ function List({ p, tasks, team }: { p: ProjectDetail; tasks: TaskSummary[]; team
           <ConfirmButton look="glass" aria-label="Delete picked tasks" title={`Delete ${plural(chosen.length, 'task')}?`} detail="Their comments, files and time go too. It can't be undone." action="Delete" onConfirm={() => bulk({ remove: true }, 'deleted')}><Trash2 aria-hidden className="size-5" /></ConfirmButton>
         </div>
       )}
-      <div className="scroll-thin overflow-x-auto rounded-3xl bg-white p-2 sm:p-3">
+      <div className="scroll-thin overflow-x-auto rounded-3xl bg-panel p-2 sm:p-3">
         <table className="w-full min-w-[44rem] text-left">
           <thead><tr>
             {p.canEdit && <th className="w-12 pl-3"><input type="checkbox" aria-label="Pick all tasks" checked={chosen.length === rows.length} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length }} onChange={(e) => setPicked(new Set(e.target.checked ? rows.slice(0, 100).map((t) => t.id) : []))} className="size-5 align-middle" /></th>}
@@ -403,7 +416,7 @@ function List({ p, tasks, team }: { p: ProjectDetail; tasks: TaskSummary[]; team
                 <td className="px-3 py-2.5"><Link to={link(t.id)} className="block rounded-md"><span className={`block font-bold break-words ${t.kind === 'done' ? 'text-soft line-through' : ''}`}>{t.title}</span><span className="text-sm text-soft">{t.key}{t.blocked && ', blocked'}{t.labels.length > 0 && `, ${t.labels.join(', ')}`}</span></Link></td>
                 {p.fields.map((f) => <td key={f.id} className="max-w-48 px-3 break-words">{fieldText(f, t)}</td>)}
                 <td className="px-3 whitespace-nowrap">{t.column}</td>
-                <td className="px-3">{t.assignee ? <span className="flex items-center gap-2 whitespace-nowrap"><Avatar name={t.assignee.name} className="size-7 text-[0.7rem]" />{t.assignee.name}</span> : <span className="text-soft">No one yet</span>}</td>
+                <td className="px-3">{t.assignee ? <span className="flex items-center gap-2 whitespace-nowrap"><Avatar name={t.assignee.name} id={t.assignee.userId} className="size-7 text-[0.7rem]" />{t.assignee.name}</span> : <span className="text-soft">No one yet</span>}</td>
                 <td className="px-3 whitespace-nowrap"><PriorityMark priority={t.priority} named /></td>
                 <td className="px-3">{t.dueOn && (isLate(t) || t.kind !== 'done' ? <Due task={t} /> : <span className="text-sm text-soft">{dateOf(t.dueOn)}</span>)}</td>
               </tr>
@@ -424,7 +437,7 @@ function OwnFields({ p }: { p: ProjectDetail }) {
   const act = useAct()
   const [kind, setKind] = useState<FieldKind>('text')
   return (
-    <section aria-labelledby="fields" className="rounded-3xl bg-white p-5 sm:p-6">
+    <section aria-labelledby="fields" className="rounded-3xl bg-panel p-5 sm:p-6">
       <h2 id="fields" className="text-2xl">Your own fields</h2><p className="mt-1 text-soft">Something every task here should have, such as a cost, a contact or a size.</p>
       <ul className="mt-3">{p.fields.map((f) => <li key={f.id} className="settle flex min-h-12 items-center gap-3"><strong className="min-w-0 break-words">{f.name}</strong><span className="min-w-0 flex-1 break-words text-soft">{FIELD_NAMES[f.kind]}{f.options.length > 0 && `: ${f.options.join(', ')}`}</span><ConfirmButton look="bare" className="px-3" aria-label={`Remove ${f.name}`} title={`Remove ${f.name}?`} detail="What was filled in for it goes too, on every task here." action="Remove" onConfirm={() => act.mutate(() => api('DELETE', `/projects/${p.id}/fields/${f.id}`))}><Trash2 aria-hidden className="size-5" /></ConfirmButton></li>)}</ul>
       <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget, data = new FormData(form); act.mutate(() => api('POST', `/projects/${p.id}/fields`, { name: data.get('name'), kind, options: String(data.get('options') ?? '').split(',').map((o) => o.trim()).filter(Boolean) }), { onSuccess: () => form.reset() }) }}>
@@ -441,7 +454,7 @@ function SaveTemplate({ p }: { p: ProjectDetail }) {
   const act = useAct()
   const saved = useQuery(templatesQuery(p.teamId)).data ?? []
   return (
-    <section aria-labelledby="template" className="rounded-3xl bg-white p-5 sm:p-6">
+    <section aria-labelledby="template" className="rounded-3xl bg-panel p-5 sm:p-6">
       <h2 id="template" className="text-2xl">Use this again</h2><p className="mt-1 text-soft">Saves the columns, fields and tasks as a template for your team. People, dates, comments and files are left out.</p>
       <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget, name = new FormData(form).get('name'); act.mutate(() => api('POST', `/projects/${p.id}/template`, { name }), { onSuccess: () => { form.reset(); toast('Saved. Pick it when you start a project.') } }) }}><input name="name" required maxLength={60} aria-label="Template name" placeholder="Template name" defaultValue={p.name} className={`${INPUT} min-w-0 flex-1 basis-48`} /><Button type="submit" look="quiet" disabled={act.isPending}>Save as template</Button></form>
       {saved.length > 0 && <ul aria-label="Saved templates" className="mt-3">{saved.map((t) => <li key={t.id} className="settle flex min-h-12 items-center gap-3"><strong className="min-w-0 break-words">{t.name}</strong><span className="min-w-0 flex-1 text-soft">{plural(t.tasks, 'task')}{t.by && `, saved by ${t.by}`}</span><ConfirmButton look="bare" className="px-3" aria-label={`Delete the template ${t.name}`} title={`Delete ${t.name}?`} detail="Projects already made from it stay as they are." action="Delete" onConfirm={() => act.mutate(() => api('DELETE', `/templates/${t.id}`))}><Trash2 aria-hidden className="size-5" /></ConfirmButton></li>)}</ul>}
@@ -454,7 +467,7 @@ const KIND_NAMES: Record<ColumnKind, string> = { todo: 'Not started', doing: 'In
 function ProjectSettings({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
   const act = useAct()
   const navigate = useNavigate()
-  const [look, setLook] = useState(p.look)
+  const [look, setLook] = useState(p.look), [shape, setShape] = useState(p.shape)
   const guests = team.members.filter((m) => m.role === 'guest')
   const saveColumn = (c: Column, change: Partial<Column>) => act.mutate(() => api('PATCH', `/columns/${c.id}`, { name: c.name, kind: c.kind, wipLimit: c.wipLimit, ...change }))
   const shift = (i: number, by: number) => {
@@ -462,13 +475,13 @@ function ProjectSettings({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
     ;[ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!]
     act.mutate(() => api('POST', `/projects/${p.id}/columns/order`, { ids }))
   }
-  const box = 'rounded-3xl bg-white p-5 sm:p-6'
+  const box = 'rounded-3xl bg-panel p-5 sm:p-6'
   return (
     <div className="grid max-w-3xl gap-3">
       {p.canManage && (
-        <form className={`${box} space-y-5`} onSubmit={(e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get('name'); act.mutate(() => api('PATCH', `/projects/${p.id}`, { name, look }).then(() => void toast('Saved.'))) }}>
+        <form className={`${box} space-y-5`} onSubmit={(e) => { e.preventDefault(); const name = new FormData(e.currentTarget).get('name'); act.mutate(() => api('PATCH', `/projects/${p.id}`, { name, look, shape }).then(() => void toast('Saved.'))) }}>
           <Field label="Project name" name="name" defaultValue={p.name} required maxLength={60} />
-          <LookPicker value={look} onChange={setLook} />
+          <BalloonPicker look={look} shape={shape} onChange={(l, s) => { setLook(l); setShape(s) }} />
           <Button type="submit" disabled={act.isPending}>Save changes</Button>
         </form>
       )}
@@ -492,7 +505,7 @@ function ProjectSettings({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
       {p.canManage && guests.length > 0 && (
         <section aria-labelledby="guests" className={box}>
           <h2 id="guests" className="text-2xl">Guests in this project</h2><p className="mt-1 text-soft">Guests see only the projects you add them to. They can comment, but not change tasks.</p>
-          <ul className="mt-3">{guests.map((g) => <li key={g.userId}><label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold"><input type="checkbox" className="size-5" checked={p.guestIds.includes(g.userId)} disabled={act.isPending} onChange={(e) => { const added = e.target.checked; act.mutate(() => api('PUT', `/projects/${p.id}/guests/${g.userId}`, { added })) }} /><Avatar name={g.name} />{g.name}</label></li>)}</ul>
+          <ul className="mt-3">{guests.map((g) => <li key={g.userId}><label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold"><input type="checkbox" className="size-5" checked={p.guestIds.includes(g.userId)} disabled={act.isPending} onChange={(e) => { const added = e.target.checked; act.mutate(() => api('PUT', `/projects/${p.id}/guests/${g.userId}`, { added })) }} /><Avatar name={g.name} id={g.userId} />{g.name}</label></li>)}</ul>
         </section>
       )}
       {p.canManage && <section aria-label="Delete project" className={box}><ConfirmButton look="danger" title={`Delete ${p.name}?`} detail="Every task, comment, file and hour in it goes, for everyone. It can't be undone." action="Delete project" onConfirm={() => act.mutate(() => api('DELETE', `/projects/${p.id}`), { onSuccess: () => { navigate(`/t/${team.id}/projects`); void queries.invalidateQueries({ queryKey: ['projects'] }) } })}>Delete project</ConfirmButton></section>}

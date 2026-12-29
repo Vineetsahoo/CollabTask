@@ -24,7 +24,7 @@ const steps = (max: number) => {
   return Array.from({ length: Math.max(1, Math.ceil(max / size)) + 1 }, (_, i) => i * size)
 }
 const Tip = ({ at, children }: { at: number; children: ReactNode }) => (
-  <div className="pointer-events-none absolute -top-2 z-10 rounded-xl bg-ink px-3 py-2 text-sm whitespace-nowrap text-white" style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>{children}</div>
+  <div className="pointer-events-none absolute -top-2 z-10 rounded-xl bg-solid px-3 py-2 text-sm whitespace-nowrap text-white" style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>{children}</div>
 )
 
 /** Upright bars side by side for each day. */

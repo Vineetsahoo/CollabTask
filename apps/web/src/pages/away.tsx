@@ -13,7 +13,7 @@ import { Avatar, Button, ButtonLink, Failed, Loading, useAct } from '../ui.tsx'
 /** Things that need this person, counted once each. */
 export const needsYou = (a: Away) => a.mine.length + a.notices.length
 
-const Part = ({ title, children }: { title: string; children: ReactNode }) => <section aria-label={title} className="rounded-3xl bg-white p-4 sm:p-6"><h2 className="px-1 text-2xl">{title}</h2><div className="mt-2">{children}</div></section>
+const Part = ({ title, children }: { title: string; children: ReactNode }) => <section aria-label={title} className="rounded-3xl bg-panel p-4 sm:p-6"><h2 className="px-1 text-2xl">{title}</h2><div className="mt-2">{children}</div></section>
 
 export function CatchUp() {
   const team = useTeam()
@@ -44,7 +44,7 @@ export function CatchUp() {
           <ul>{a.decisions.map((d) => <li key={d.id}><Link to={`/t/${team.id}/p/${d.projectId}/decisions`} className="block rounded-2xl px-2 py-2.5 hover:bg-mist"><strong className="block text-lg leading-snug break-words">{d.text}</strong><span className="text-soft">{d.projectName}, {d.by?.name ?? 'someone who left'}, {when(d.at)}</span></Link></li>)}</ul>
         </Part>}
         {a.done.length > 0 && <Part title="Got done">
-          <ul>{a.done.map((t) => <li key={t.id}><Link to={link(t.id)} className="flex items-start gap-3 rounded-2xl px-2 py-2.5 hover:bg-mist"><span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-lime"><Check className="size-4" strokeWidth={3.4} /></span><span className="min-w-0 flex-1"><strong className="break-words">{t.title}</strong><span className="block text-sm text-soft">{t.projectName}{t.by && `, ${t.by}`}</span></span><time dateTime={t.at} className="text-sm text-soft">{when(t.at)}</time></Link></li>)}</ul>
+          <ul>{a.done.map((t) => <li key={t.id}><Link to={link(t.id)} className="flex items-start gap-3 rounded-2xl px-2 py-2.5 hover:bg-mist"><span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-lg bg-lime text-deep"><Check className="size-4" strokeWidth={3.4} /></span><span className="min-w-0 flex-1"><strong className="break-words">{t.title}</strong><span className="block text-sm text-soft">{t.projectName}{t.by && `, ${t.by}`}</span></span><time dateTime={t.at} className="text-sm text-soft">{when(t.at)}</time></Link></li>)}</ul>
         </Part>}
         {a.slipped.length > 0 && <Part title="Promises that slipped"><ul>{a.slipped.map((t) => <TaskLine key={t.id} task={t} where canEdit={false} />)}</ul></Part>}
         {a.busy.length > 0 && <Part title="Where people talked"><ul className="flex flex-wrap gap-2 pt-1">{a.busy.map((b) => <li key={b.channelId}><ButtonLink look="quiet" to={`/t/${team.id}/chat/${b.channelId}`}>{b.name}<span className="font-semibold text-soft">{plural(b.messages, 'message')}</span></ButtonLink></li>)}</ul></Part>}

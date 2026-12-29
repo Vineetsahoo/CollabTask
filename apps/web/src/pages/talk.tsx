@@ -23,7 +23,7 @@ export function PollCard({ m, me, canClose, onDecide }: { m: Message; me: string
   const winners = most ? p.options.filter((o) => o.votes.length === most) : []
   const vote = (id: string) => act.mutate(() => api('PUT', `/messages/${m.id}/vote`, { optionIds: mine.includes(id) ? mine.filter((x) => x !== id) : p.multiple ? [...mine, id] : [id] }))
   return (
-    <div className="mt-1 w-full max-w-lg rounded-3xl bg-white p-4 ring-1 ring-line ring-inset">
+    <div className="mt-1 w-full max-w-lg rounded-3xl bg-panel p-4 ring-1 ring-line ring-inset">
       <p className="text-lg leading-snug font-extrabold break-words">{m.body}</p>
       <ul className="mt-3 space-y-2">
         {p.options.map((o) => (
@@ -33,8 +33,8 @@ export function PollCard({ m, me, canClose, onDecide }: { m: Message; me: string
               title={o.votes.length ? list.format(o.votes.map((v) => (v.userId === me ? 'You' : v.name))) : 'No votes yet'}
               className="press relative flex min-h-12 w-full items-center gap-3 overflow-clip rounded-2xl bg-mist px-3.5 text-left font-semibold disabled:cursor-default"
             >
-              <span aria-hidden className={`absolute inset-0 origin-left transition-transform duration-500 ${p.closed && winners.includes(o) ? 'bg-lime' : 'bg-haze'}`} style={{ transform: `scaleX(${p.voters ? o.votes.length / p.voters : 0})` }} />
-              <span aria-hidden className={`relative grid size-6 shrink-0 place-items-center border-2 ${p.multiple ? 'rounded-lg' : 'rounded-full'} ${mine.includes(o.id) ? 'border-ink bg-ink text-white' : 'border-soft bg-white'}`}>{mine.includes(o.id) && <Check className="size-4" strokeWidth={3.4} />}</span>
+              <span aria-hidden className={`absolute inset-0 origin-left transition-transform duration-500 ${p.closed && winners.includes(o) ? 'bg-lime text-deep' : 'bg-haze'}`} style={{ transform: `scaleX(${p.voters ? o.votes.length / p.voters : 0})` }} />
+              <span aria-hidden className={`relative grid size-6 shrink-0 place-items-center border-2 ${p.multiple ? 'rounded-lg' : 'rounded-full'} ${mine.includes(o.id) ? 'border-ink bg-solid text-white' : 'border-soft bg-panel'}`}>{mine.includes(o.id) && <Check className="size-4" strokeWidth={3.4} />}</span>
               <span className="relative min-w-0 flex-1 py-2 break-words">{o.label}</span><span className="relative font-extrabold">{o.votes.length}<span className="sr-only"> votes</span></span>
             </button>
           </li>
@@ -86,15 +86,15 @@ export function EventCard({ m, me }: { m: Pick<Message, 'id' | 'event'>; me: str
   const over = Date.parse(e.endsAt ?? e.startsAt) < Date.now()
   const day = new Date(e.startsAt)
   return (
-    <div className="mt-1 w-full max-w-lg overflow-clip rounded-3xl bg-white ring-1 ring-line ring-inset">
+    <div className="mt-1 w-full max-w-lg overflow-clip rounded-3xl bg-panel ring-1 ring-line ring-inset">
       <div className="sky sky-top on-sky flex items-center gap-4 p-4">
-        <div aria-hidden className="grid size-16 shrink-0 place-content-center rounded-2xl bg-white text-center text-ink"><span className="text-3xl leading-none font-extrabold">{day.getDate()}</span><span className="text-sm font-bold">{day.toLocaleDateString(undefined, { month: 'short' })}</span></div>
+        <div aria-hidden className="grid size-16 shrink-0 place-content-center rounded-2xl bg-panel text-center text-ink"><span className="text-3xl leading-none font-extrabold">{day.getDate()}</span><span className="text-sm font-bold">{day.toLocaleDateString(undefined, { month: 'short' })}</span></div>
         <div className="min-w-0"><p className="text-xl leading-tight font-extrabold break-words">{e.title}</p><p className="mt-1 font-semibold">{eventTime(e)}</p></div>
       </div>
       <div className="p-4">
         {e.place && <p className="mb-3 flex items-start gap-2 font-semibold break-words"><MapPin aria-hidden className="mt-0.5 size-5 shrink-0" />{e.place}</p>}
         <div role="group" aria-label="Are you going?" className="flex flex-wrap gap-2">
-          {ANSWERS.map((a) => { const n = e.answers.filter((x) => x.answer === a).length; return <button key={a} type="button" aria-pressed={mine === a} disabled={over || act.isPending} onClick={() => act.mutate(() => api('PUT', `/messages/${m.id}/answer`, { answer: a }))} className="press min-h-11 rounded-full bg-mist px-4 font-bold hover:bg-haze aria-pressed:bg-lime disabled:opacity-60">{ANSWER_NAMES[a]}{n > 0 && ` ${n}`}</button> })}
+          {ANSWERS.map((a) => { const n = e.answers.filter((x) => x.answer === a).length; return <button key={a} type="button" aria-pressed={mine === a} disabled={over || act.isPending} onClick={() => act.mutate(() => api('PUT', `/messages/${m.id}/answer`, { answer: a }))} className="press min-h-11 rounded-full bg-mist px-4 font-bold hover:bg-haze aria-pressed:bg-lime aria-pressed:text-deep disabled:opacity-60">{ANSWER_NAMES[a]}{n > 0 && ` ${n}`}</button> })}
         </div>
         {ANSWERS.map((a) => { const names = e.answers.filter((x) => x.answer === a).map((x) => (x.userId === me ? 'You' : x.name)); return names.length > 0 && <p key={a} className="mt-2 text-sm break-words text-soft"><strong className="text-ink">{ANSWER_NAMES[a]}:</strong> {list.format(names)}</p> })}
         {over && <p className="mt-2 text-sm text-soft">This has finished.</p>}
@@ -196,7 +196,7 @@ export function PromiseOffer({ offer, team, onDone }: { offer: Offer; team: Team
     <section aria-label="Promise" className="settle mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-lime-soft p-3 pl-4">
       <HandHelping aria-hidden className="size-6 shrink-0" />
       <p role="status" className="min-w-0 flex-1 basis-52 leading-snug"><strong className="block">Keep track of this promise?</strong><span className="line-clamp-2 break-words">{offer.vague ? 'Say what it is, and it becomes your task.' : `${offer.title}${offer.dueOn ? `, by ${dayName(offer.dueOn).replace(/^To/, 'to')}` : ''}`}</span></p>
-      {projects.length > 1 && <select aria-label="Project" value={projectId} onChange={(e) => setPicked(e.target.value)} className="min-h-11 max-w-40 rounded-full bg-white px-3 font-semibold">{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+      {projects.length > 1 && <select aria-label="Project" value={projectId} onChange={(e) => setPicked(e.target.value)} className="min-h-11 max-w-40 rounded-full bg-panel px-3 font-semibold">{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
       <span className="flex gap-1"><Button disabled={act.isPending} onClick={keep}>Make it a task</Button><Button look="bare" onClick={onDone}>No thanks</Button></span>
     </section>
   )
@@ -218,7 +218,7 @@ export function MyGroup({ channel: c, team }: { channel: ChannelDetail; team: Te
       <h3 className="text-xl font-extrabold">Just for you</h3>
       <fieldset className="mt-3"><legend className="mb-1.5 font-bold">Alert me about</legend>
         <div className="grid gap-2 sm:grid-cols-3">
-          {ALERTS.map((a) => <label key={a} className="cursor-pointer rounded-2xl bg-mist p-3 has-checked:bg-lime has-focus-visible:outline-3 has-focus-visible:outline-sky"><input type="radio" name={`${id}-alerts`} checked={c.alerts === a} onChange={() => save({ alerts: a })} className="sr-only" /><strong className="block">{ALERT_NAMES[a][0]}</strong><span className="text-sm">{ALERT_NAMES[a][1]}</span></label>)}
+          {ALERTS.map((a) => <label key={a} className="cursor-pointer rounded-2xl bg-mist p-3 has-checked:bg-lime has-checked:text-deep has-focus-visible:outline-3 has-focus-visible:outline-sky"><input type="radio" name={`${id}-alerts`} checked={c.alerts === a} onChange={() => save({ alerts: a })} className="sr-only" /><strong className="block">{ALERT_NAMES[a][0]}</strong><span className="text-sm">{ALERT_NAMES[a][1]}</span></label>)}
         </div>
       </fieldset>
       <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -238,7 +238,7 @@ export const ExtraButtons = ({ onPoll, onEvent, item }: { onPoll: () => void; on
   </>
 )
 export const DecisionNote = ({ m, team }: { m: Message; team: TeamDetail }) => m.decision && (
-  <Link to={`/t/${team.id}/p/${m.decision.projectId}/decisions`} className="press settle mt-2 flex w-fit max-w-full items-start gap-3 rounded-2xl bg-ink px-4 py-2.5 text-white hover:bg-ink-soft">
+  <Link to={`/t/${team.id}/p/${m.decision.projectId}/decisions`} className="press settle mt-2 flex w-fit max-w-full items-start gap-3 rounded-2xl bg-solid px-4 py-2.5 text-white hover:bg-solid-soft">
     <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-lime" strokeWidth={3.4} /><span className="min-w-0"><strong className="block">Decided</strong><span className="block break-words">{m.decision.text}</span><span className="block text-sm text-white/80">{m.decision.projectName}</span></span>
   </Link>
 )
