@@ -1,5 +1,5 @@
 import {
-  MAX_FILE, type Away, type Calendar, type Checkin, type Decision, type FormDetail, type Goal, type Later, type Load, type Me, type PageDetail, type PageInfo, type PageVersion, type Round, type Saved, type SavedTemplate, type Activity, type AppConfig, type Burndown, type ChannelDetail, type ChannelSummary, type FileInfo, type Invite, type Message, type MessagePage,
+  MAX_FILE, type Away, type Calendar, type Checkin, type Decision, type FormDetail, type Goal, type Later, type Load, type Me, type PageDetail, type PageInfo, type PageVersion, type Round, type Saved, type SavedTemplate, type Activity, type AppConfig, type AvatarId, type Burndown, type ChannelDetail, type ChannelSummary, type FileInfo, type Invite, type Message, type MessagePage,
   type Notification, type ProjectDetail, type ProjectSummary, type Report, type Rule, type TaskDetail, type TaskSummary, type TeamDetail, type TeamSummary, type TimeEntry,
 } from '@collabtask/shared'
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
@@ -37,6 +37,15 @@ export async function upload(path: string, file: File): Promise<FileInfo> {
   const data = await response.json().catch(() => undefined)
   if (!response.ok) throw new ApiError(response.status, data?.message ?? `${file.name} didn't upload. Try again.`)
   return data
+}
+
+/** Your own picture, already cropped and shrunk. */
+export async function sendPhoto(photo: Blob): Promise<AvatarId> {
+  const response = await fetch('/api/me/photo', { method: 'PUT', body: photo, headers: { 'content-type': 'application/octet-stream' } })
+    .catch(() => { throw new ApiError(0, "Your picture didn't upload. Check your connection, then try again.") })
+  const data = await response.json().catch(() => undefined)
+  if (!response.ok) throw new ApiError(response.status, data?.message ?? "Your picture didn't upload. Try again.")
+  return data.avatar
 }
 
 export const auth = createAuthClient()

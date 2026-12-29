@@ -5,7 +5,7 @@ import { statusOf } from './alerts.ts'
 import type { Database } from './db.ts'
 import { fileInfo } from './files.ts'
 import type { Live } from './live.ts'
-import { channel, comment, decision, eventAnswer, file, message, pollOption, pollVote, project, recovery, saved, task, team, teamMember, timeEntry, user } from './schema.ts'
+import { channel, comment, decision, eventAnswer, file, message, photo, pollOption, pollVote, project, recovery, saved, task, team, teamMember, timeEntry, user } from './schema.ts'
 
 export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
   app.get('/api/me', async (req): Promise<Me> => {
@@ -20,6 +20,8 @@ export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
         ...(organization !== undefined && { organization: organization || null }),
         ...(statusUntil !== undefined && { statusUntil: statusUntil && new Date(statusUntil) }),
       }).where(eq(user.id, req.userId))
+      // Another picture was chosen, so the photo isn't kept.
+      if (rest.avatar !== undefined) await tx.delete(photo).where(eq(photo.userId, req.userId))
       const teams = await tx.select({ id: teamMember.teamId }).from(teamMember).where(eq(teamMember.userId, req.userId))
       // The time zone is sent on every visit and nobody else sees it.
       if (Object.keys(req.body as object).some((k) => k !== 'timeZone')) teams.forEach((t) => tell.teams.add(t.id))
@@ -30,7 +32,7 @@ export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
   /** Everything this person put in, in a form they can keep or take elsewhere. */
   app.get('/api/me/data', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const me = req.userId
-    const [[profile], teams, messages, comments, tasks, time, files, savedMessages, votes, answers, decisions] = await Promise.all([
+    const [[profile], teams, messages, comments, tasks, time, files, savedMessages, votes, answers, decisions, [own]] = await Promise.all([
       db.select({
         name: user.name, email: user.email, organization: user.organization, joined: user.createdAt, lastSeen: user.lastSeenAt, timeZone: user.timeZone, status: user.statusText, picture: user.avatar, banner: user.banner, jobTitle: user.jobTitle, about: user.about,
         quietFrom: user.quietFrom, quietTo: user.quietTo, acceptedTerms: user.termsVersion, acceptedTermsAt: user.termsAcceptedAt,
@@ -45,11 +47,12 @@ export function meRoutes(app: FastifyInstance, db: Database, live: Live) {
       db.select({ answer: pollOption.label }).from(pollVote).innerJoin(pollOption, eq(pollOption.id, pollVote.optionId)).where(eq(pollVote.userId, me)),
       db.select({ eventId: eventAnswer.messageId, answer: eventAnswer.answer }).from(eventAnswer).where(eq(eventAnswer.userId, me)),
       db.select({ text: decision.text, at: decision.createdAt }).from(decision).where(eq(decision.decidedBy, me)),
+      db.select({ data: photo.data }).from(photo).where(eq(photo.userId, me)),
     ])
     return reply
       .header('content-disposition', 'attachment; filename="my-collabtask-data.json"')
       .header('cache-control', 'no-store')
       .type('application/json')
-      .send(JSON.stringify({ made: new Date(), profile, teams, messages, comments, tasksYouMade: tasks, time, files, savedMessages, pollVotes: votes, eventAnswers: answers, decisions }, null, 2))
+      .send(JSON.stringify({ made: new Date(), profile: { ...profile, photo: own && `data:image/jpeg;base64,${own.data.toString('base64')}` }, teams, messages, comments, tasksYouMade: tasks, time, files, savedMessages, pollVotes: votes, eventAnswers: answers, decisions }, null, 2))
   })
 }

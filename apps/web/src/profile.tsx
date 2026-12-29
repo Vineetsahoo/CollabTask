@@ -1,13 +1,14 @@
-import { AVATARS, BANNERS, type Banner, type Me, type TeamDetail } from '@collabtask/shared'
+import { AVATARS, BANNERS, type AvatarId, type Banner, type Me, type TeamDetail } from '@collabtask/shared'
 import { useQuery } from '@tanstack/react-query'
 import { MessageCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { api, queries } from './api.ts'
+import { api, queries, sendPhoto } from './api.ts'
 import { avatarUrl, badgeUrl, bannerUrl, faces } from './art.tsx'
 import { when } from './format.ts'
 import { store } from './live.ts'
+import { PhotoButtons } from './photo.tsx'
 import { Avatar, Button, Dialog, Field, StatusText, useAct } from './ui.tsx'
 
 const BANNER_NAMES: Record<Banner, string> = { day: 'Day', sunrise: 'Sunrise', kites: 'Kites', mountains: 'Mountains', golden: 'Golden hour', monsoon: 'Monsoon', night: 'Night', aurora: 'Northern lights' }
@@ -47,26 +48,38 @@ export function ProfileCard({ team, me, openChat }: { team: TeamDetail; me: stri
 
 export function EditProfile({ user, me }: { user: { id: string; name: string }; me: Me }) {
   const act = useAct()
-  const [avatar, setAvatar] = useState(me.avatar), [banner, setBanner] = useState(me.banner)
+  const [avatar, setAvatar] = useState(me.avatar), [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null), [banner, setBanner] = useState(me.banner)
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url) }, [photo])
+  const own = me.avatar?.startsWith('photo:') ? me.avatar : null
+  const pick = (to: AvatarId | null) => { setPhoto(null); setAvatar(to) }
   const tile = 'press relative cursor-pointer has-checked:ring-4 has-checked:ring-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-4 has-focus-visible:outline-focus'
   return (
     <form
       className="space-y-6" onSubmit={(e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
-        act.mutate(() => api('PATCH', '/me', { avatar, banner, jobTitle: data.get('jobTitle'), about: data.get('about') }), {
-          onSuccess: () => { faces.set({ ...faces.get(), [user.id]: avatar }); toast('Your profile is saved.'); void queries.invalidateQueries({ queryKey: ['me'] }); void queries.invalidateQueries({ queryKey: ['team'] }) },
+        act.mutate(async () => {
+          const now = photo ? await sendPhoto(photo.blob) : avatar
+          // Their own photo is already saved. Sending any other choice removes it.
+          await api('PATCH', '/me', { ...(!now?.startsWith('photo:') && { avatar: now }), banner, jobTitle: data.get('jobTitle'), about: data.get('about') })
+          faces.set({ ...faces.get(), [user.id]: now })
+        }, {
+          onSuccess: () => { toast('Your profile is saved.'); void queries.invalidateQueries({ queryKey: ['me'] }); void queries.invalidateQueries({ queryKey: ['team'] }) },
         })
       }}
     >
       <div className="overflow-clip rounded-3xl ring-1 ring-line ring-inset">
         <img src={bannerUrl(banner)} alt="" className="h-32 w-full object-cover object-bottom sm:h-40" />
-        <div className="flex items-end gap-4 px-4 pb-4"><Avatar name={user.name} picture={avatar} className="-mt-9 size-20 text-2xl ring-4 ring-panel" /><p className="min-w-0 pt-3 text-xl font-extrabold break-words">{user.name}</p></div>
+        <div className="flex items-end gap-4 px-4 pb-4">{photo ? <img src={photo.url} alt="Your new picture" className="-mt-9 size-20 shrink-0 rounded-full ring-4 ring-panel" /> : <Avatar name={user.name} picture={avatar} className="-mt-9 size-20 text-2xl ring-4 ring-panel" />}<p className="min-w-0 pt-3 text-xl font-extrabold break-words">{user.name}</p></div>
       </div>
       <fieldset><legend className="mb-2 font-bold">Picture</legend>
+        <PhotoButtons onPhoto={(blob) => setPhoto({ blob, url: URL.createObjectURL(blob) })} />
+        {photo && <p role="status" className="mt-2.5 text-soft">Your new picture shows after you save your profile.</p>}
+        <p className="mt-4 mb-2 text-soft">Or pick one of these.</p>
         <div className="flex flex-wrap gap-3">
-          <label className={`${tile} rounded-full`}><input type="radio" name="avatar" checked={!avatar} onChange={() => setAvatar(null)} aria-label="My initials" className="absolute inset-0 cursor-pointer opacity-0" /><Avatar name={user.name} className="size-14 text-lg" /></label>
-          {AVATARS.map((a) => <label key={a} className={`${tile} rounded-full`}><input type="radio" name="avatar" checked={avatar === a} onChange={() => setAvatar(a)} aria-label={AVATAR_NAMES[a]} className="absolute inset-0 cursor-pointer opacity-0" /><img src={avatarUrl(a)} alt="" className="size-14" /></label>)}
+          {own && <label className={`${tile} rounded-full`}><input type="radio" name="avatar" checked={!photo && avatar === own} onChange={() => pick(own)} aria-label="My photo" className="absolute inset-0 cursor-pointer opacity-0" /><Avatar name={user.name} picture={own} className="size-14" /></label>}
+          <label className={`${tile} rounded-full`}><input type="radio" name="avatar" checked={!photo && !avatar} onChange={() => pick(null)} aria-label="My initials" className="absolute inset-0 cursor-pointer opacity-0" /><Avatar name={user.name} className="size-14 text-lg" /></label>
+          {AVATARS.map((a) => <label key={a} className={`${tile} rounded-full`}><input type="radio" name="avatar" checked={!photo && avatar === a} onChange={() => pick(a)} aria-label={AVATAR_NAMES[a]} className="absolute inset-0 cursor-pointer opacity-0" /><img src={avatarUrl(a)} alt="" className="size-14" /></label>)}
         </div>
       </fieldset>
       <fieldset><legend className="mb-2 font-bold">Banner</legend>

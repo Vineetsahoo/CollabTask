@@ -1,9 +1,10 @@
 import { PASSWORD_MAX, passwordChecks, safeNextPath, TERMS_VERSION } from '@collabtask/shared'
+import { useQuery } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { api, type ApiError, auth, queries } from '../api.ts'
+import { api, type ApiError, auth, configQuery, queries } from '../api.ts'
 import { Special } from '../art.tsx'
 import plane from '../assets/plane.webp'
 import { Button, ErrorNote, Field, INPUT, Logo } from '../ui.tsx'
@@ -75,7 +76,7 @@ export function useSubmit(action: (values: Record<string, string>) => Promise<{ 
     const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     const result = await action(values).catch(() => ({ error: { status: 0 as number, message: "Can't reach CollabTask. Check your connection, then try again." } }))
     if (result.error) {
-      setError(result.error.status === 429 ? 'Too many tries. Wait a minute, then try again.' : result.error.message ?? 'Something went wrong. Try again.')
+      setError(result.error.status === 429 ? 'Too many tries from your internet connection. Wait a few minutes, then try again.' : result.error.message ?? 'Something went wrong. Try again.')
     }
     setBusy(false)
   }
@@ -137,17 +138,27 @@ export function Recover() {
   )
 }
 
+/** This page and the server come from different versions, for example in the minutes after an update. */
+const BETWEEN = "CollabTask is being updated, so new accounts can't be made yet. Your details are fine. Wait a few minutes, refresh this page, then try again."
+
 const LINK = 'font-bold text-ink underline underline-offset-4'
 
 export function SignUp() {
   const { next, query } = useNext()
   const session = auth.useSession()
   const [about, setAbout] = useState({ name: '', email: '' })
+  // Asked again on every visit, so the notice goes away by itself once both match.
+  const config = useQuery({ ...configQuery, staleTime: 0 })
+  const between = !!config.data && config.data.termsVersion !== TERMS_VERSION
   const form = useSubmit(async ({ name, email, password, organization }) => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email!.trim())) return { error: { status: 400, message: 'Check your email. It should look like name@example.com.' } }
     const wrong = passwordChecks(password!, about).find((c) => !c.ok)
     if (wrong) return { error: { status: 400, message: wrong.problem } }
+    if (between && (await config.refetch()).data?.termsVersion !== TERMS_VERSION) return { error: { status: 0, message: BETWEEN } }
     const input = { name: name!, email: email!, password: password!, organization: organization!, termsVersion: TERMS_VERSION }
     const result = await auth.signUp.email(input)
+    if (result.error?.status === 422) return { error: { status: 422, message: 'There is already an account with this email. Sign in instead, or use another email.' } }
+    if (result.error?.message?.startsWith('[body.email]')) return { error: { status: 400, message: 'Check your email. It should look like name@example.com.' } }
     queries.removeQueries({ predicate: (q) => q.queryKey[0] !== 'config' })
     return result
   })
@@ -163,7 +174,7 @@ export function SignUp() {
           <input type="checkbox" required className="mt-0.5 size-5 shrink-0" />
           <span>I agree to the <Link to="/terms" target="_blank" className={LINK}>terms</Link> and have read the <Link to="/privacy" target="_blank" className={LINK}>privacy policy</Link>.</span>
         </label>
-        <ErrorNote>{form.error}</ErrorNote>
+        <ErrorNote>{form.error || (between ? BETWEEN : '')}</ErrorNote>
         <Button type="submit" disabled={form.busy} className="w-full">{form.busy ? 'Creating your account…' : 'Create account'}</Button>
       </form>
       <p className="text-soft">Already have an account? <Link to={`/sign-in${query}`} className={LINK}>Sign in</Link></p>

@@ -120,7 +120,7 @@ describe('requests', () => {
   it('needs a session for everything that is not public', async () => {
     expect((await s.call('GET', '/api/teams')).status).toBe(401)
     expect((await s.call('POST', '/api/teams', { body: { name: 'x', color: '#c5f82a' } })).status).toBe(401)
-    expect((await s.call('GET', '/api/config')).body).toEqual({ localOnly: true, liveUrl: null, operator: null, contact: null, pushKey: expect.any(String) })
+    expect((await s.call('GET', '/api/config')).body).toEqual({ termsVersion: TERMS_VERSION, localOnly: true, liveUrl: null, operator: null, contact: null, pushKey: expect.any(String) })
   })
 
   it('refuses changes sent from another site', async () => {
@@ -137,7 +137,7 @@ it.each([0, 1])('limits repeated guesses, with %i proxies in front', async (hops
   const statuses = []
   for (let i = 0; i < 22; i++) statuses.push((await limited.call('GET', '/api/invites/AAAABBBB', { headers: fake(i) })).status)
   const signIns = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 20; i++) {
     signIns.push((await limited.call('POST', '/api/auth/sign-in/email', { body: { email: 'a@example.test', password: 'wrong-password' }, headers: fake(i) })).status)
   }
   await limited.stop()
@@ -194,7 +194,7 @@ it.each([[true, 200], [false, 429]])('counts tries per visitor behind Vercel, an
   const s2 = await startTestServer({ limits: true, env: behind ? { PROXY_SECRET } : {} })
   try {
     let status = 0
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 41; i++) {
       const headers = { 'x-proxy-secret': PROXY_SECRET, 'x-vercel-forwarded-for': `10.0.0.${i}` }
       status = (await s2.call('POST', '/api/auth/sign-up/email', { headers, body: { name: 'Vee', email: `v${i}@example.test`, password: 'a-long-test-password', termsVersion: TERMS_VERSION } })).status
     }
