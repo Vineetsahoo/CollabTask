@@ -77,6 +77,25 @@ it('really sends a scheduled message by itself, without checking all the time', 
   await vi.waitFor(async () => expect((await asha.as('GET', `/api/channels/${group}/messages`)).body.messages.map((m: { body: string }) => m.body)).toContain('On time'), { timeout: 6000, interval: 200 })
 })
 
+it('does not leave something for a minute because it fell due while the last look was still going on', async () => {
+  vi.useFakeTimers()
+  try {
+    let next: Date | null = null
+    const looks: number[] = []
+    const work = async () => {
+      looks.push(Date.now())
+      if (looks.length > 1) return void (next = null)
+      // Looking takes a moment, and this became due in the middle of it.
+      next = new Date(Date.now() + 3)
+      vi.setSystemTime(Date.now() + 10)
+    }
+    const waker = createWaker(async () => next, work)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(looks).toHaveLength(2)
+    waker.stop()
+  } finally { vi.useRealTimers() }
+})
+
 it('sleeps until the next thing, moves up for something sooner, and never spins on something stuck', async () => {
   vi.useFakeTimers()
   try {
