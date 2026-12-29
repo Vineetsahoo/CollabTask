@@ -109,6 +109,89 @@ describe('calls', () => {
   })
 })
 
+describe('what people do together in a call', () => {
+  const act = (socket: Socket, action: object) => socket.emitWithAck('call:do', action) as Promise<{ error?: string }>
+  async function two() {
+    const t = await team(), a = await connect(t.asha), r = await connect(t.ravi)
+    await join(a, t.group); await join(r, t.group)
+    return { ...t, a, r }
+  }
+  const bodies = async (who: Person, group: string) => (await who.as('GET', `/api/channels/${group}/messages`)).body.messages.map((m: { body: string }) => m.body) as string[]
+
+  it('shows hands and looks, rolls dice fairly, and picks someone who is here', async () => {
+    const { a, r } = await two()
+    const hand = next(a, 'call:state')
+    await act(r, { do: 'hand', up: true })
+    expect(await hand).toMatchObject({ id: r.id, hand: expect.any(Number) })
+    const look = next(a, 'call:state')
+    r.emit('call:state', { muted: false, showing: 'camera', look: 'golden', saver: true })
+    expect(await look).toMatchObject({ look: 'golden', saver: true, hand: expect.any(Number) })
+    const roll = next<{ value: number }>(a, 'call:moment')
+    // A value sent along is ignored.
+    await act(r, { do: 'dice', value: 9 })
+    expect((await roll).value).toBeLessThanOrEqual(6)
+    const pick = next(r, 'call:moment')
+    await act(a, { do: 'pick' })
+    expect(await pick).toMatchObject({ kind: 'pick', name: 'Asha', picked: expect.stringMatching(/^(Asha|Ravi)$/) })
+  })
+
+  it('plays noughts and crosses by the rules', async () => {
+    const { a, r } = await two()
+    await act(a, { do: 'game' })
+    expect(await act(a, { do: 'move', cell: 0 })).toEqual({})
+    expect((await act(a, { do: 'move', cell: 1 })).error).toMatch(/Wait for someone/)
+    expect((await act(r, { do: 'move', cell: 0 })).error).toMatch(/taken/)
+    for (const [who, cell] of [[r, 3], [a, 1], [r, 4]] as const) expect(await act(who, { do: 'move', cell })).toEqual({})
+    const end = next(r, 'call:room')
+    await act(a, { do: 'move', cell: 2 })
+    expect(await end).toMatchObject({ game: { over: { winner: { name: 'Asha' }, line: [0, 1, 2] }, nought: { name: 'Ravi' } } })
+    expect((await act(r, { do: 'move', cell: 8 })).error).toMatch(/over/)
+  })
+
+  it('shares one whiteboard, which people who come later also see', async () => {
+    const { a, r, asha, group } = await two()
+    const id = crypto.randomUUID(), line = { do: 'draw', id, pen: 'red', size: 6, points: [1, 2, 3, 4] }
+    const drawn = next(r, 'call:draw')
+    expect(await act(a, line)).toEqual({})
+    expect(await drawn).toMatchObject({ id, by: asha.id, points: [1, 2, 3, 4] })
+    await act(a, { ...line, points: [5, 6] })
+    expect((await act(r, line)).error).toMatch(/someone else/)
+    expect((await act(r, { ...line, id: crypto.randomUUID(), pen: 'url(evil)' })).error).toBeTruthy()
+    // His own lines are all that Undo takes back.
+    await act(r, { do: 'undo' })
+    r.close()
+    const again = await connect(await s.person('Nobody'))
+    expect((await join(again, group)).board).toBeUndefined()
+    const [back] = [await connect(asha)]
+    expect((await join(back, group)).board).toMatchObject([{ id, points: [1, 2, 3, 4, 5, 6] }])
+  })
+
+  it('counts down together, and puts the notes in the group when the last person leaves', async () => {
+    const { a, r, asha, ravi, group } = await two()
+    const room = next(r, 'call:room')
+    await act(a, { do: 'timer', minutes: 25 })
+    expect(await room).toMatchObject({ timer: { minutes: 25, name: 'Asha' }, now: expect.any(Number) })
+    expect((await act(a, { do: 'timer', minutes: 9999 })).error).toBeTruthy()
+    await act(a, { do: 'note', text: 'Buy lamps\nfor Diwali' })
+    await act(r, { do: 'note', text: 'Ask Priya about the hall' })
+    expect((await act(r, { do: 'note', text: '   ' })).error).toBe('Write something first.')
+    a.emit('call:leave'); await settle()
+    expect((await bodies(asha, group)).some((b) => b.includes('Notes from'))).toBe(false)
+    r.emit('call:leave'); await settle()
+    expect((await bodies(ravi, group)).filter((b) => b.includes('Notes from'))).toEqual(['**Notes from the call** (1 minute)\n- Buy lamps for Diwali (Asha)\n- Ask Priya about the hall (Ravi)'])
+  })
+
+  it('ignores people outside the call, and a flood from inside it', async () => {
+    const { a, stranger } = await two()
+    const x = await connect(stranger), heard: unknown[] = []
+    a.on('call:moment', (m) => heard.push(m))
+    expect((await act(x, { do: 'dice' })).error).toMatch(/not in this call/)
+    const answers = await Promise.all(Array.from({ length: 30 }, () => act(a, { do: 'dice' })))
+    expect(answers.filter((o) => o.error).length).toBeGreaterThan(15)
+    expect(heard.length).toBeLessThan(12)
+  })
+})
+
 describe('recordings', () => {
   const send = async (who: Person, group: string, body: Buffer) => {
     const { response } = await s.call('POST', `/api/channels/${group}/files`, { cookie: who.cookie, body, headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'clip' } })

@@ -72,12 +72,12 @@ export function Account() {
   const session = auth.useSession()
   const me = useQuery(meQuery)
   return (
-    <div className="mx-auto max-w-2xl px-3 pb-16">
+    <div className="mx-auto max-w-[82rem] px-3 pb-16 sm:px-5">
       <title>Your account | CollabTask</title>
       <header className="flex items-center justify-between gap-3 py-4"><Link to="/app" className="press flex min-h-11 items-center gap-2 rounded-full pr-4 pl-2 font-bold hover:bg-panel"><ArrowLeft aria-hidden />Back to your team</Link><Logo /></header>
       <h1 className="mt-6 mb-7 px-2 text-5xl">Your account</h1>
       {me.isPending || !session.data ? <Loading /> : !me.data ? <Failed error={me.error!} retry={() => void me.refetch()} /> : (
-        <main className="grid grid-cols-1 gap-3">
+        <main className="stack">
           <About user={session.data.user} me={me.data} onSaved={() => void session.refetch()} />
           <Box title="Your profile" about="What your teams see when they tap your picture."><EditProfile key={me.data.avatar + me.data.banner} user={session.data.user} me={me.data} /></Box>
           <Box title="Your sky" about="Changes how everything looks, on this device only."><SkyPicker /></Box>

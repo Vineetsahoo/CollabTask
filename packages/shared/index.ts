@@ -1,4 +1,7 @@
 import { z } from 'zod'
+
+// Otherwise it tries out eval once, which the site's own security rules refuse and report.
+z.config({ jitless: true })
 import { PASSWORD_MAX, REPEATS, type Repeat } from './rules.ts'
 
 export * from './rules.ts'
@@ -321,9 +324,65 @@ export interface ChannelDetail extends Omit<ChannelSummary, 'joined' | 'unread' 
   members: (Person & { lastReadSeq: number })[]
 }
 /** One person's place in a call. The id is their connection, not the person. */
-export interface Seat { id: string; userId: string; name: string; muted: boolean; showing: 'camera' | 'screen' | null }
-export interface CallAnswer { you: string; seats: Seat[]; servers: { urls: string | string[]; username?: string; credential?: string }[] }
+export interface Seat {
+  id: string; userId: string; name: string; muted: boolean; showing: 'camera' | 'screen' | null
+  /** When they raised their hand, so the first one up is first in line. */
+  hand: number | null
+  look: CallLook
+  /** They asked for small pictures, to use less data. */
+  saver: boolean
+}
+export interface CallAnswer { you: string; seats: Seat[]; servers: { urls: string | string[]; username?: string; credential?: string }[]; room: CallRoom; board: Stroke[] }
 export const CALL_MAX = 6
+export const CALL_LOOKS = ['none', 'golden', 'cool', 'bright', 'grey', 'film'] as const
+export type CallLook = (typeof CALL_LOOKS)[number]
+export const CALL_EMOJI = ['👍', '👏', '❤️', '😂', '🎉', '🤔'] as const
+export const PENS = ['ink', 'blue', 'red', 'green', 'rubber'] as const
+export type Pen = (typeof PENS)[number]
+/** One line on the whiteboard. Points are x, y, x, y on a board of 1600 by 900. */
+export interface Stroke { id: string; by: string; pen: Pen; size: number; points: number[] }
+export const BOARD = { width: 1600, height: 900 } as const
+export interface CallNote { id: string; userId: string; name: string; text: string }
+export interface CallGame {
+  /** Cross goes first. Nought is whoever answers. */
+  cross: Person; nought: Person | null; cells: ('x' | 'o' | null)[]; next: 'x' | 'o'
+  over: { winner: Person | null; line: number[] } | null
+}
+/** What everyone in a call shares. It is forgotten when the last person leaves, except the notes, which go to the group. */
+export interface CallRoom {
+  startedAt: number
+  /** The server's clock when this was sent, so a countdown agrees on every device. */
+  now: number
+  timer: { endsAt: number; minutes: number; name: string } | null
+  notes: CallNote[]
+  game: CallGame | null
+}
+/** Something that happens once and is then over. */
+export type CallMoment =
+  | { kind: 'emoji'; id: string; name: string; emoji: (typeof CALL_EMOJI)[number] }
+  | { kind: 'dice'; name: string; value: number }
+  | { kind: 'pick'; name: string; picked: string; id: string }
+  | { kind: 'picture'; name: string }
+  | { kind: 'board'; name: string }
+export const callAction = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('emoji'), emoji: z.enum(CALL_EMOJI) }),
+  z.object({ do: z.literal('hand'), up: z.boolean() }),
+  z.object({ do: z.literal('dice') }),
+  z.object({ do: z.literal('pick') }),
+  z.object({ do: z.literal('picture') }),
+  z.object({ do: z.literal('timer'), minutes: z.number().int().min(1).max(120).nullable() }),
+  z.object({ do: z.literal('note'), text: z.string().trim().min(1, 'Write something first.').max(300, 'Use 300 characters or fewer.') }),
+  z.object({ do: z.literal('unnote'), id: uuid }),
+  z.object({ do: z.literal('send-notes') }),
+  z.object({ do: z.literal('game') }),
+  z.object({ do: z.literal('move'), cell: z.number().int().min(0).max(8) }),
+  z.object({ do: z.literal('end-game') }),
+  z.object({ do: z.literal('open-board') }),
+  z.object({ do: z.literal('draw'), id: uuid, pen: z.enum(PENS), size: z.number().int().min(2).max(80), points: z.array(z.number().int().min(-200).max(1800)).min(2).max(400) }),
+  z.object({ do: z.literal('undo') }),
+  z.object({ do: z.literal('clear') }),
+])
+export type CallAction = z.infer<typeof callAction>
 export interface FileInfo { id: string; name: string; type: string; size: number }
 export interface TaskCard { id: string; key: string; title: string; column: string; done: boolean; assignee: string | null }
 export type MessageKind = 'text' | 'poll' | 'event' | 'checkin' | 'app'

@@ -1,16 +1,17 @@
 import { duration, TEAM_COLORS, type ChannelSummary, type TeamDetail, type TeamSummary } from '@collabtask/shared'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, CloudSun, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, Phone, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow, type LucideIcon } from 'lucide-react'
+import { BarChart3, Bell, BellOff, Bookmark, CalendarDays, ChevronsUpDown, CircleStop, CircleUserRound, CloudSun, Flag, Gauge, MessageCircleQuestion, NotebookText, SmilePlus, Sparkles, Hash, History, House, ListChecks, Lock, LogOut, Menu as MenuIcon, MessageCircle, MoreHorizontal, Phone, Plus, QrCode, Search, Settings, SquareKanban, Timer, Users, Workflow as WorkflowIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Link, Navigate, NavLink, Outlet, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { api, ApiError, auth, channelsQuery, meQuery, noticesQuery, projectsQuery, queries, teamQuery, teamsQuery, timerQuery, tz } from '../api.ts'
-import { channelName } from '../format.ts'
+import { channelName, plural } from '../format.ts'
+import { arrive } from '../motion.ts'
 import { call } from '../call.ts'
 import { CallBar } from '../callbar.tsx'
 import { connected } from '../live.ts'
 import { useParam } from '../state.ts'
-import { Avatar, Button, ButtonLink, Count, Dialog, ErrorNote, Failed, Field, Loading, Logo, Menu, MENU_ITEM, MiniBalloon, TeamBadge, useAct } from '../ui.tsx'
+import { Avatar, Button, ButtonLink, Count, Dialog, ErrorNote, Failed, Field, Glide, Loading, Logo, Menu, MENU_ITEM, MiniBalloon, TeamBadge, useAct } from '../ui.tsx'
 import { NewTaskWindow, TaskWindow } from '../task.tsx'
 import { NewGroup, NewMessage, openDirect } from './chat.tsx'
 import { Notices, SearchWindow } from './notices.tsx'
@@ -84,7 +85,7 @@ export function NewTeam() {
   )
 }
 
-const ROW = 'flex min-h-10 items-center gap-3 rounded-xl px-3 font-semibold hover:bg-panel aria-[current]:bg-solid aria-[current]:text-white'
+const ROW = 'flex min-h-10 items-center gap-3 rounded-xl px-3 font-semibold transition-colors duration-150 not-aria-[current]:hover:bg-panel aria-[current]:text-white'
 const Row = ({ to, end, icon: Icon, children }: { to: string; end?: boolean; icon: LucideIcon; children: ReactNode }) => (
   <NavLink to={to} end={end} className={ROW}><Icon aria-hidden className="size-5 shrink-0" />{children}</NavLink>
 )
@@ -211,25 +212,48 @@ function Inside({ team }: { team: TeamDetail }) {
       <Row to={`${base}/saved`} icon={Bookmark}>Saved</Row>
     </>
   )
-  const more = (
-    <>
-      <Row to={`${base}/away`} icon={Sparkles}>What changed</Row>
-      <Row to={`${base}/check-ins`} icon={MessageCircleQuestion}>Check-ins</Row>
-      {maker && <Row to={`${base}/goals`} icon={Flag}>Goals</Row>}
-      {maker && <Row to={`${base}/workload`} icon={Gauge}>Workload</Row>}
-      <Row to={`${base}/activity`} icon={History}>Activity</Row>
-      <Row to={`${base}/time`} icon={Timer}>Time</Row>
-      <Row to={`${base}/reports`} icon={BarChart3}>Reports</Row>
-      {maker && <Row to={`${base}/workflows`} icon={Workflow}>Workflows</Row>}
-    </>
+  // Things you need now and then. They wait behind "More", and the one you open shows in the menu while you're there.
+  const waitingToJoin = team.requests.length
+  const extra: [string, [string, string, LucideIcon, string, boolean][]][] = [
+    ['Catch up', [
+      ['away', 'What changed', Sparkles, 'Since you were last here', true],
+      ['check-ins', 'Check-ins', MessageCircleQuestion, 'Questions asked on set days', true],
+      ['activity', 'Activity', History, 'Everything, in order', true],
+    ]],
+    ['Plan and measure', [
+      ['goals', 'Goals', Flag, "What you're working towards", maker],
+      ['workload', 'Workload', Gauge, 'Who has how much to do', maker],
+      ['time', 'Time', Timer, 'Hours spent on tasks', true],
+      ['reports', 'Reports', BarChart3, 'Charts of finished work', true],
+      ['workflows', 'Workflows', WorkflowIcon, 'Steps that run by themselves', maker],
+    ]],
+    ['Team', [
+      ['people', 'People', Users, waitingToJoin ? `${plural(waitingToJoin, 'person', 'people')} waiting to join` : "Members and who's online", true],
+      ['invites', 'Invites', QrCode, 'Links and QR codes', team.canInvite],
+      ['settings', 'Settings', Settings, 'Name, colour and rules', true],
+    ]],
+  ]
+  const { pathname } = useLocation()
+  const place = pathname.slice(base.length + 1).split('/')
+  const visiting = extra.flatMap(([, all]) => all).find(([path]) => path === place[0])
+  const moreMenu = (
+    <div className="grid gap-x-3 sm:grid-cols-3">
+      {extra.map(([title, all]) => (
+        <section key={title} aria-label={title}>
+          <h2 className="px-3 pt-2 pb-1 text-[0.95rem] font-semibold tracking-normal text-soft [font-stretch:100%]">{title}</h2>
+          {all.filter(([, , , , may]) => may).map(([path, name, Icon, what]) => (
+            <NavLink key={path} to={`${base}/${path}`} aria-label={name} className="group flex min-h-13 items-center gap-3 rounded-2xl px-2.5 py-1.5 hover:bg-mist aria-[current]:bg-mist">
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-haze transition-colors group-hover:bg-lime group-hover:text-deep group-aria-[current]:bg-lime group-aria-[current]:text-deep"><Icon className="size-5" /></span>
+              <span className="min-w-0 leading-tight"><span className="block font-bold">{name}</span><span className="block text-sm text-soft">{what}</span></span>
+            </NavLink>
+          ))}
+        </section>
+      ))}
+    </div>
   )
-  const about = (
-    <>
-      <Row to={`${base}/people`} icon={Users}>People<Count n={team.requests.length} label="Waiting to join:" /></Row>
-      {team.canInvite && <Row to={`${base}/invites`} icon={QrCode}>Invites</Row>}
-      <Row to={`${base}/settings`} icon={Settings}>Settings</Row>
-    </>
-  )
+  // Each page arrives with one short movement. Tabs inside a project or a chat keep still.
+  const stage = useRef<HTMLDivElement>(null), spot = place.slice(0, 2).join('/')
+  useEffect(() => arrive(stage.current), [spot])
   const starred = channels.filter((c) => c.starred), plain = channels.filter((c) => !c.starred)
   const sections = [...new Set(plain.map((c) => c.section).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const chatRow = (c: ChannelSummary) => (
@@ -252,13 +276,15 @@ function Inside({ team }: { team: TeamDetail }) {
       <aside className="scroll-thin sticky top-0 hidden h-dvh flex-col overflow-y-auto px-3 py-4 lg:flex">
         <div className="mb-2 flex items-center pl-1"><Link to={base} className="mr-auto rounded-xl"><Logo /></Link>{tools}</div>
         <TeamMenu team={team} />
-        <nav aria-label="Main" className="mt-3">
+        <nav aria-label="Main" className="relative isolate mt-3"><Glide className="rounded-xl bg-solid" on="a[aria-current]:not([popover] *)" />
           <Row to={base} end icon={House}>Home</Row>
           <Row to={`${base}/my-tasks`} icon={ListChecks}>My tasks</Row>
           {daily}
+          {visiting && <div key={visiting[0]} className="settle"><Row to={`${base}/${visiting[0]}`} icon={visiting[2]}>{visiting[1]}</Row></div>}
+          <Menu wide label={waitingToJoin ? `More, ${waitingToJoin} waiting to join` : 'More'} className={`${ROW} w-full`} button={<><MoreHorizontal aria-hidden className="size-5 shrink-0" />More<Count n={waitingToJoin} label="Waiting to join:" /></>}>{moreMenu}</Menu>
           <Section title="Projects" add="New project" onAdd={maker ? () => setOpen('project') : undefined}>
             {projects.map((p) => (
-              <NavLink key={p.id} to={`${base}/p/${p.id}/board`} className={ROW}><MiniBalloon look={p.look} shape={p.shape} /><span className="min-w-0 truncate">{p.name}</span></NavLink>
+              <Link key={p.id} to={`${base}/p/${p.id}/board`} aria-current={place[0] === 'p' && place[1] === p.id ? 'page' : undefined} className={ROW}><MiniBalloon look={p.look} shape={p.shape} /><span className="min-w-0 truncate">{p.name}</span></Link>
             ))}
             {!projects.length && <p className="px-3 py-1 text-soft">{maker ? 'None yet.' : 'None shared with you yet.'}</p>}
           </Section>
@@ -271,17 +297,16 @@ function Inside({ team }: { team: TeamDetail }) {
           <Section title="Direct messages" add="New message" onAdd={() => setOpen('message')}>
             {plain.filter((c) => c.kind === 'dm' && !c.section).map(chatRow)}
           </Section>
-          <Section title="Team">{more}{about}</Section>
         </nav>
         <div className="mt-auto pt-4"><RunningTimer /></div>
       </aside>
 
       <header className="sticky top-0 z-20 flex items-center bg-mist px-2 py-1.5 lg:hidden"><div className="min-w-0 flex-1"><TeamMenu team={team} /></div>{tools}</header>
 
-      <main style={inCall ? { '--call': '4.5rem' } as CSSProperties : undefined} className="min-w-0 px-3 pb-24 sm:px-5 lg:py-3 lg:pr-3 lg:pl-1">
+      <main style={inCall ? { '--call': '4.5rem' } as CSSProperties : undefined} className="min-w-0 px-3 pb-24 sm:px-5 lg:py-3 lg:pr-4 lg:pl-2">
         {!online && <p role="status" className="mb-3 rounded-2xl bg-coral-soft px-4 py-2.5 font-semibold text-brick">You're offline. Trying to reconnect, and you'll catch up on everything then.</p>}
         <CallBar />
-        <Outlet context={team} />
+        <div ref={stage}><Outlet context={team} /></div>
       </main>
 
       <nav aria-label="Main, small screens" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -289,7 +314,7 @@ function Inside({ team }: { team: TeamDetail }) {
         <NavLink to={`${base}/chat`} className={tab}><MessageCircle aria-hidden className="size-6" />Chat{unread > 0 && <span className="absolute top-1.5 left-[calc(50%+6px)] grid min-w-5 place-items-center rounded-full bg-coral px-1 text-xs font-extrabold text-deep"><span className="sr-only">Unread: </span>{unread > 99 ? '99+' : unread}</span>}</NavLink>
         <NavLink to={`${base}/projects`} className={tab}><SquareKanban aria-hidden className="size-6" />Projects</NavLink>
         <NavLink to={`${base}/my-tasks`} className={tab}><ListChecks aria-hidden className="size-6" />My tasks</NavLink>
-        <Menu label="More" className={tab} button={<><MenuIcon aria-hidden className="size-6" />More</>}><div className="mb-1"><RunningTimer /></div>{daily}{more}{about}</Menu>
+        <Menu wide label="More" className={tab} button={<><MenuIcon aria-hidden className="size-6" />More</>}><div className="mb-1"><RunningTimer /></div><div className="grid grid-cols-3 gap-1 pb-1">{([['calendar', 'Calendar', CalendarDays], ['pages', 'Pages', NotebookText], ['saved', 'Saved', Bookmark]] as const).map(([path, name, Icon]) => <NavLink key={path} to={`${base}/${path}`} className="press grid min-h-16 place-items-center content-center gap-1 rounded-2xl bg-mist font-bold aria-[current]:bg-lime aria-[current]:text-deep"><Icon aria-hidden className="size-5" />{name}</NavLink>)}</div>{moreMenu}</Menu>
       </nav>
 
       {open === 'search' && <SearchWindow team={team} onClose={close} />}

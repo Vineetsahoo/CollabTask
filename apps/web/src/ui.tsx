@@ -53,7 +53,8 @@ export const Loading = ({ label = 'Loading' }: { label?: string }) => {
   // A server that has been asleep needs up to a minute. Without a word, that looks broken.
   const [long, setLong] = useState(false)
   useEffect(() => { const t = setTimeout(() => setLong(true), 5000); return () => clearTimeout(t) }, [])
-  if (!long) return <p role="status" className="p-8 text-soft">{label}…</p>
+  // The shape of what is coming, instead of a word that jumps out of the way.
+  if (!long) return <div role="status" className="waiting p-3"><span className="sr-only">{label}…</span><i /><i /><i /></div>
   return <div role="status" className="settle flex items-center gap-5 p-8"><img src={sleepy} alt="" width={320} height={320} className="size-24 shrink-0" /><p className="max-w-xs text-soft"><strong className="block text-lg text-ink">Waking CollabTask up</strong>After a quiet spell this can take a minute.</p></div>
 }
 
@@ -107,7 +108,7 @@ export function TaskTick({ task, disabled, onTicked }: { task: { id: string; tit
 }
 
 /** A small menu next to the button that opens it. */
-export function Menu({ label, button, className = '', children }: { label: string; button: ReactNode; className?: string; children: ReactNode }) {
+export function Menu({ label, button, className = '', wide, children }: { label: string; button: ReactNode; className?: string; /** Room for more than one column. */ wide?: boolean; children: ReactNode }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   return (
@@ -118,18 +119,48 @@ export function Menu({ label, button, className = '', children }: { label: strin
         onBeforeToggle={(e) => {
           if (e.newState !== 'open') return
           const at = trigger.current!.getBoundingClientRect(), style = e.currentTarget.style
-          const low = at.bottom > innerHeight * 0.6, right = at.left > innerWidth / 2
+          const below = innerHeight - at.bottom, low = below < 340 && at.top > below, right = at.left > innerWidth / 2
+          style.maxHeight = `${(low ? at.top : below) - 18}px`
+          style.transformOrigin = `${low ? 'bottom' : 'top'} ${right ? 'right' : 'left'}`
           style.top = low ? 'auto' : `${at.bottom + 6}px`
           style.bottom = low ? `${innerHeight - at.top + 6}px` : 'auto'
           style.left = right ? 'auto' : `${Math.max(8, at.left)}px`
           style.right = right ? `${Math.max(8, innerWidth - at.right)}px` : 'auto'
         }}
-        className="menu scroll-thin"
+        className={`menu scroll-thin ${wide ? 'menu-wide' : ''}`}
       >{children}</div>
     </>
   )
 }
 export const MENU_ITEM = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left font-semibold hover:bg-mist'
+
+/** Goes first inside a menu or a row of tabs. It slides to whichever one is open, so your eye can follow. */
+export function Glide({ className, on = '[aria-current]' }: { className: string; on?: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const pill = ref.current!, box = pill.parentElement!
+    const place = () => {
+      const to = box.querySelector<HTMLElement>(on)
+      pill.style.opacity = to ? '1' : '0'
+      if (!to) return
+      // Where it will rest, not where it is while something is still sliding in.
+      let x = 0, y = 0
+      for (let at: HTMLElement | null = to; at && at !== box; at = at.offsetParent as HTMLElement | null) { x += at.offsetLeft; y += at.offsetTop }
+      pill.style.transform = `translate(${x}px, ${y}px)`
+      pill.style.width = `${to.offsetWidth}px`
+      pill.style.height = `${to.offsetHeight}px`
+      // Only from the second time on: on arrival it is simply there.
+      requestAnimationFrame(() => pill.classList.add('glide'))
+    }
+    place()
+    // The list grows as groups and projects load, and that moves everything below them.
+    const size = new ResizeObserver(place), changed = new MutationObserver(place)
+    size.observe(box)
+    changed.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current', 'aria-selected'] })
+    return () => { size.disconnect(); changed.disconnect() }
+  }, [on])
+  return <span ref={ref} aria-hidden className={`pointer-events-none absolute top-0 left-0 -z-1 ${className}`} />
+}
 
 export function Tabs({ label, children }: { label: string; children: ReactNode }) {
   const nav = useRef<HTMLElement>(null)
@@ -139,9 +170,9 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
     const on = nav.current?.querySelector<HTMLElement>('[aria-current]')
     if (on) nav.current!.scrollLeft = on.offsetLeft - nav.current!.offsetLeft - (nav.current!.clientWidth - on.offsetWidth) / 2
   }, [pathname])
-  return <nav ref={nav} aria-label={label} className="scroll-thin flex gap-1 overflow-x-auto rounded-full bg-haze p-1">{children}</nav>
+  return <nav ref={nav} aria-label={label} className="scroll-thin relative isolate flex gap-1 overflow-x-auto rounded-full bg-haze p-1"><Glide className="rounded-full bg-panel" />{children}</nav>
 }
-export const TAB = 'press flex min-h-10 shrink-0 items-center rounded-full px-4 font-bold text-ink-soft hover:bg-panel/60 aria-[current]:bg-panel aria-[current]:text-ink'
+export const TAB = 'press flex min-h-10 shrink-0 items-center rounded-full px-4 font-bold text-ink-soft not-aria-[current]:hover:bg-panel/60 aria-[current]:text-ink'
 
 export const Count = ({ n, label }: { n: number; label: string }) =>
   n ? <span className="ml-auto grid min-w-6 place-items-center rounded-full bg-coral px-1.5 text-sm font-extrabold text-deep"><span className="sr-only">{label} </span>{n > 99 ? '99+' : n}</span> : null
@@ -153,17 +184,18 @@ export const Failed = ({ error, retry }: { error: Error; retry: () => void }) =>
 /** Nothing here yet: say what goes here and how to start. */
 const EMPTY_ART = { plane, chat: puffChat, tasks: puffTasks, search: puffSearch }
 export const Empty = ({ title, art = 'plane', children }: { title: string; art?: keyof typeof EMPTY_ART; children?: ReactNode }) => (
-  <div className="rounded-3xl bg-panel px-6 py-12 text-center">
-    <img src={EMPTY_ART[art]} alt="" className={`mx-auto mb-6 ${art === 'plane' ? 'w-52' : 'w-64'}`} />
+  <div className="grid min-h-[min(36rem,68dvh)] place-content-center justify-items-center rounded-3xl bg-panel px-6 py-12 text-center">
+    <img src={EMPTY_ART[art]} alt="" className={`float mb-6 ${art === 'plane' ? 'w-52' : 'w-64'}`} />
     <h2 className="text-2xl">{title}</h2>
-    <div className="mx-auto mt-3 max-w-md space-y-5 text-soft">{children}</div>
+    <div className="mt-3 max-w-md space-y-5 text-soft">{children}</div>
   </div>
 )
 
-export const Page = ({ title, action, children, wide }: { title: string; action?: ReactNode; children: ReactNode; wide?: boolean }) => (
-  <div className={wide ? '' : 'max-w-5xl'}>
+/** Every page uses all the room there is. Its cards then sit side by side where they fit: see "fit" in the styles. */
+export const Page = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
+  <div className="sheet">
     <title>{`${title} | CollabTask`}</title>
-    <header className="mb-6 flex flex-wrap items-center justify-between gap-4 pt-3">
+    <header className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1 pt-3">
       <h1 className="text-4xl sm:text-5xl">{title}</h1>
       {action}
     </header>

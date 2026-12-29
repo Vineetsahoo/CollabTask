@@ -41,19 +41,17 @@ export function ActivityPage() {
         {pick('days', 'When', 'Any time', [['1', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']])}
       </div>
       {log.isPending ? <Loading /> : log.isError ? <Failed error={log.error} retry={() => void log.refetch()} /> : !rows.length ? <Empty art="search" title="Nothing here"><p>{Object.keys(query).length ? 'Nothing matches these filters.' : 'Everything that happens to your projects is written down here.'}</p></Empty> : (
-        <div className="rounded-3xl bg-panel p-4 sm:p-6">
-          <ul>
-            {rows.map((a, i) => {
-              const day = localDay(new Date(a.at)), before = rows[i - 1]
-              const first = !before || localDay(new Date(before.at)) !== day
-              return [
-                first && <li key={day} className="pt-5 pb-1 text-xl font-extrabold tracking-tight first:pt-0">{longDayName(day)}</li>,
-                <li key={a.id} className="settle flex items-start gap-3 py-2"><Avatar name={a.actor?.name ?? 'Workflow'} id={a.actor?.userId} className="size-9 text-xs" /><p className="min-w-0 flex-1 pt-1.5 leading-snug break-words"><Sentence a={a} /></p><time dateTime={a.at} className="pt-1.5 text-sm whitespace-nowrap text-soft">{clock(a.at)}</time></li>,
-              ]
-            })}
-          </ul>
+        <>
+          <div className="fit">
+            {[...Map.groupBy(rows, (a) => localDay(new Date(a.at)))].map(([day, all]) => (
+              <section key={day} aria-label={longDayName(day)} className="rounded-3xl bg-panel p-4 sm:p-6">
+                <h2 className="mb-1 text-2xl">{longDayName(day)}</h2>
+                <ul>{all.map((a) => <li key={a.id} className="settle flex items-start gap-3 py-2"><Avatar name={a.actor?.name ?? 'Workflow'} id={a.actor?.userId} className="size-9 text-xs" /><p className="min-w-0 flex-1 pt-1.5 leading-snug break-words"><Sentence a={a} /></p><time dateTime={a.at} className="pt-1.5 text-sm whitespace-nowrap text-soft">{clock(a.at)}</time></li>)}</ul>
+              </section>
+            ))}
+          </div>
           {log.hasNextPage && <Button look="quiet" className="mt-4" disabled={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>Show older</Button>}
-        </div>
+        </>
       )}
     </Page>
   )

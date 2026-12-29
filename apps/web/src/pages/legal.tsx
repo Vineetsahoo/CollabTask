@@ -55,7 +55,7 @@ export function Privacy() {
           ['The time you last used the app, and your time zone', 'To show who is around, and to send reminders at the right hour.'],
           ['Your internet address and browser, for each sign-in', 'To protect your account and to stop people guessing passwords.'],
           ['A scrambled copy of your recovery code, if you make one', 'To let you back in when you forget your password.'],
-          ['Who is in a call right now', 'To connect you with each other. It is forgotten when the call ends.'],
+          ['Who is in a call right now, and what you share in it: the whiteboard, notes and timer', 'To show them to everyone in the call. They are forgotten when the call ends, except the notes, which are sent to the group.'],
           ['An alert address for each browser where you turn alerts on', 'To reach that browser when the app is closed.'],
           ['What you type into a request form: your name, your request, and how to reach you', 'To pass it on to the team that gave you the form.'],
         ]} />],

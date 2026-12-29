@@ -14,12 +14,14 @@ export function createWaker(nextDue: () => Promise<Date | null>, work: () => Pro
   }
   async function run() {
     running = true
+    const began = Date.now()
     let next = Date.now() + MINUTE // Something failed: try again in a minute.
     try {
       await work()
       const due = (await nextDue())?.getTime() ?? Infinity
-      // Still due after the work means it couldn't be done yet. Waiting stops an endless loop.
-      if (due > Date.now()) next = Math.min(due, Date.now() + LONGEST)
+      // Due before the work began and still there means it couldn't be done yet, and waiting stops an endless loop.
+      // Due since then means it hasn't been tried. A timer can also ring a moment early, which looks the same.
+      if (due > began) next = Math.min(due, Date.now() + LONGEST)
     } catch (error) { console.error('Scheduled work failed:', (error as Error).message) }
     next = Math.min(next, asked)
     running = false

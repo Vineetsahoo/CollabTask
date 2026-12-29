@@ -29,7 +29,7 @@ export function Reports() {
   const box = 'min-w-0 rounded-3xl bg-panel p-5 sm:p-6'
   const facts: [string, string | number][] = [['Finished', r.completed], ['Added', r.created], ['Still open', r.open], ['Late', r.overdue], ['Time spent', duration(r.minutes)]]
   return (
-    <Page title="Reports" wide action={(
+    <Page title="Reports" action={(
       <div className="flex flex-wrap gap-2">
         <select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${INPUT} w-auto!`}><option value="">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <select aria-label="Time range" value={span} onChange={(e) => setSpan(Number(e.target.value))} className={`${INPUT} w-auto!`}><option value={7}>Last 7 days</option><option value={14}>Last 14 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select>
@@ -37,7 +37,7 @@ export function Reports() {
     )}>
       {!r.open && !r.created && !r.completed && !r.minutes ? <Empty title="Nothing to report yet"><p>Finish a few tasks and the numbers fill in by themselves.</p></Empty> : (
         <div className={`grid gap-3 transition-opacity lg:grid-cols-2 ${report.isPlaceholderData ? 'opacity-60' : ''}`}>
-          <dl className="sky sky-top flex flex-wrap gap-x-10 gap-y-5 rounded-3xl p-5 sm:p-7 lg:col-span-2">{facts.map(([name, n]) => <div key={name} className="flex flex-col-reverse"><dt className="font-semibold">{name}</dt><dd className="text-4xl font-extrabold tracking-tighter [font-stretch:115%] sm:text-5xl">{n}</dd></div>)}</dl>
+          <dl className="sky sky-top grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-5 rounded-3xl p-5 sm:p-7 lg:col-span-2">{facts.map(([name, n]) => <div key={name} className="flex flex-col-reverse"><dt className="font-semibold">{name}</dt><dd className="text-4xl font-extrabold tracking-tighter [font-stretch:115%] sm:text-5xl">{n}</dd></div>)}</dl>
           <div className={`${box} lg:col-span-2`}>
             <Figure title={`Finished and added each ${per}`} legend={[['Finished', DONE], ['Added', ADDED]]} table={{ head: [per === 'day' ? 'Day' : 'Week from', 'Finished', 'Added'], rows: starts.map((d, i) => [dateOf(d), add('completed')[i]!, add('created')[i]!]) }}>
               <DayBars days={starts} series={[{ name: 'Finished', color: DONE, values: add('completed') }, { name: 'Added', color: ADDED, values: add('created') }]} />

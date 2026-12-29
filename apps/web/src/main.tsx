@@ -1,10 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
 import { Toaster, toast, useSonner } from 'sonner'
 import { auth, queries } from './api.ts'
-import { joinCall, wireCalls } from './call.ts'
+import { joinCall, roomElement, wireCalls } from './call.ts'
 import { CallBar, CallSound } from './callbar.tsx'
 import { useLive } from './live.ts'
 import { Recover, SignIn, SignUp } from './pages/account.tsx'
@@ -30,19 +31,22 @@ function Root() {
   useLive(auth.useSession().data?.user.id, onSocket)
   const inTeam = useLocation().pathname.startsWith('/t/')
   const toasts = useRef<HTMLDivElement>(null)
+  // In a call, what you talk about is at the bottom and beside you, so messages come from the top.
+  const calling = roomElement.use()
   const newest = useSonner().toasts[0]?.id
   // Shown again each time, which puts it above a window that opened in the meantime.
   useEffect(() => {
     toasts.current?.hidePopover()
     if (newest !== undefined) toasts.current?.showPopover()
-  }, [newest])
+  }, [newest, calling])
+  const messages = <div ref={toasts} popover="manual" className="toasts"><Toaster position={calling ? 'top-center' : 'bottom-right'} offset={calling ? { top: 76 } : { bottom: 96, right: 24 }} mobileOffset={calling ? { top: 68 } : { bottom: 84 }} toastOptions={{ style: { fontFamily: 'var(--font-sans)', fontSize: '1rem', background: 'var(--color-solid)', color: '#fff', border: 0 } }} /></div>
   return (
     <>
       {!inTeam && <CallBar />}
       <Outlet />
       <CallSound />
       <Party />
-      <div ref={toasts} popover="manual" className="toasts"><Toaster position="bottom-right" offset={{ bottom: 96, right: 24 }} mobileOffset={{ bottom: 84 }} toastOptions={{ style: { fontFamily: 'inherit', fontSize: '1rem', background: 'var(--color-solid)', color: '#fff', border: 0 } }} /></div>
+      {calling ? createPortal(messages, calling) : messages}
     </>
   )
 }

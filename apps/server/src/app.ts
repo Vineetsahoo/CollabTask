@@ -155,6 +155,8 @@ export async function buildApp({ env, db, sendPush, limits = true, log = false }
   // For the live connection, which may go to another address where the sign-in cookie isn't sent.
   app.post('/api/live-ticket', async (req) => ({ ticket: live.ticket(req.userId) }))
   const calls = createCalls(db, live, env)
+  // After the live connections have closed, which is when the last person leaves.
+  app.addHook('preClose', calls.close)
   teamRoutes(app, db, live, calls)
   inviteRoutes(app, db, live, env.PUBLIC_URL)
   chatRoutes(app, db, live, calls)

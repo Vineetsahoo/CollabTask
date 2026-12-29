@@ -4,7 +4,7 @@ import { AlarmClock, ArrowLeft, Bookmark, BookmarkCheck, Check, Forward, Gavel, 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { api, ApiError, auth, channelQuery, channelsQuery, messagesQuery, newId, pagesQuery, pinsQuery, queries, threadQuery } from '../api.ts'
+import { api, ApiError, auth, channelQuery, channelsQuery, messagesQuery, newId, pagesQuery, pinsQuery, queries, teamQuery, threadQuery } from '../api.ts'
 import { call, joinCall } from '../call.ts'
 import { Composer, Files, Words, type Draft } from '../compose.tsx'
 import { channelName, clock, list, localDay, longDayName, plural, when } from '../format.ts'
@@ -160,77 +160,30 @@ const useResend = () => {
   useEffect(() => { if (online) outbox.get().filter((w) => w.failed).forEach((w) => void deliver(w)) }, [online])
 }
 
-// ---- A conversation ----
-export function Conversation() {
-  const { channelId = '' } = useParams()
-  return <Room key={channelId} channelId={channelId} />
-}
-
-function Room({ channelId }: { channelId: string }) {
-  const team = useTeam()
-  const me = auth.useSession().data!.user
-  const navigate = useNavigate()
-  const channel = useQuery(channelQuery(channelId))
-  const pages = useInfiniteQuery(messagesQuery(channelId))
-  const channels = useQuery(channelsQuery(team.id))
-  const [thread, setThread] = useParam('thread')
-  const [details, setDetails] = useState(false)
-  const [making, setMaking] = useState<'poll' | 'event' | null>(null)
-  const [offer, setOffer] = useState<Offer | null>(null)
-  const typing = useTyping(channelId)
-  const waiting = outbox.use().filter((w) => w.channelId === channelId && !w.parentId)
-  useResend()
-
-  const messages = useMemo(() => pages.data?.pages.toReversed().flatMap((p) => p.messages) ?? [], [pages.data])
-  const last = messages.at(-1)
-  // Where the new ones started when you opened this, and it stays there while you read.
-  const [unreadAtOpen] = useState(() => channels.data?.find((c) => c.id === channelId)?.unread ?? 0)
-  const [firstNew, setFirstNew] = useState<string>()
-  useEffect(() => {
-    if (firstNew === undefined && messages.length) setFirstNew(unreadAtOpen ? messages.filter((m) => m.author?.userId !== me.id).at(-unreadAtOpen)?.id ?? '' : '')
-  }, [messages, firstNew, unreadAtOpen, me.id])
-
-  const unread = channels.data?.find((c) => c.id === channelId)?.unread ?? 0
+/** What you look at counts as read. */
+function useReading(channelId: string, teamId: string, last: Message | undefined, unread: number) {
   useEffect(() => {
     if (last?.author) stoppedTyping(channelId, last.author.userId)
     const read = () => {
       if (last && document.visibilityState === 'visible') {
         void api('POST', `/channels/${channelId}/read`, { seq: last.seq }).catch(() => {})
-        void api('POST', `/teams/${team.id}/notifications/read`, { channelId }).catch(() => {})
+        void api('POST', `/teams/${teamId}/notifications/read`, { channelId }).catch(() => {})
       }
     }
     read()
     document.addEventListener('visibilitychange', read)
     return () => document.removeEventListener('visibilitychange', read)
-  }, [last?.id, unread, channelId, team.id])
+  }, [last?.id, unread, channelId, teamId])
+}
 
-  if (channel.isPending || pages.isPending) return <Loading />
-  if (!channel.data || !pages.data) {
-    const error = (channel.error ?? pages.error)!
-    if (error instanceof ApiError && error.status === 404) return <div className="pt-3"><Empty title="You can't open this conversation"><p>It was deleted, or you're not in it.</p><ButtonLink to={`/t/${team.id}/chat`}>See your groups</ButtonLink></Empty></div>
-    return <Failed error={error} retry={() => { void channel.refetch(); void pages.refetch() }} />
-  }
-  const c = channel.data
-  const name = channelName(c)
-  const maker = team.role !== 'guest'
+function Feed({ c, team, me, pages, messages, firstNew, onThread }: {
+  c: ChannelDetail; team: TeamDetail; me: { id: string; name: string }; pages: Pages; messages: Message[]; firstNew?: string; onThread: (id: string) => void
+}) {
+  const name = channelName(c), last = messages.at(-1)
+  const waiting = outbox.use().filter((w) => w.channelId === c.id && !w.parentId && !messages.some((m) => m.id === w.id))
   const seenBy = c.kind === 'dm' && last?.author?.userId === me.id ? c.members.filter((m) => m.userId !== me.id && m.lastReadSeq >= last.seq) : []
-  const typers = c.members.filter((m) => typing.includes(m.userId)).map((m) => m.name)
-  const other = c.kind === 'dm' && c.people.length === 1 ? team.members.find((m) => m.userId === c.people[0]!.userId)?.status : null
-  const online = team.members.filter((m) => m.online && c.members.some((p) => p.userId === m.userId)).length
-
   return (
-    <div className="flex h-[calc(100dvh-8.6rem-env(safe-area-inset-bottom)-var(--call,0px))] gap-3 lg:h-[calc(100dvh-1.5rem-var(--call,0px))]">
-      <title>{`${name} | CollabTask`}</title>
-      <section aria-label={name} className={`min-w-0 flex-1 flex-col rounded-3xl bg-panel ${thread ? 'hidden xl:flex' : 'flex'}`}>
-        <header className="flex items-center gap-2 border-b border-line p-3 sm:px-5">
-          <Link to={`/t/${team.id}/chat`} aria-label="All conversations" className="press grid size-11 shrink-0 place-items-center rounded-full hover:bg-mist lg:hidden"><ArrowLeft aria-hidden /></Link>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl leading-tight">{c.kind === 'private' && <Lock aria-label="Private group" className="mr-1.5 inline size-5 align-[-2px]" />}{name}</h1>
-            {(c.topic || other) && <p className="truncate text-soft">{c.topic || <StatusText status={other!} />}</p>}
-          </div>
-          <CallButton c={c} name={name} />
-          <button type="button" onClick={() => setDetails(true)} aria-label={`${name} details, ${plural(c.members.length, 'person', 'people')}, ${online} online`} className="press flex min-h-11 shrink-0 items-center gap-2 rounded-full px-3 font-bold hover:bg-mist"><Users aria-hidden className="size-5" />{c.members.length}<span aria-hidden className="ml-1 flex items-center gap-1.5 font-semibold text-soft max-sm:hidden"><span className="size-2.5 rounded-full bg-[#1fae54]" />{online} online</span></button>
-        </header>
+    <>
         {/* Reversed, so the newest message stays in view and older ones load above without a jump. */}
         <div
           className="scroll-thin flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain px-1 py-3 sm:px-3" tabIndex={0} role="group" aria-label="Messages"
@@ -251,13 +204,103 @@ function Room({ channelId }: { channelId: string }) {
               return [
                 newDay && <li key={`${m.id}-day`} className="mt-5 mb-1 px-3 text-center font-bold text-soft">{longDayName(localDay(new Date(m.createdAt)))}</li>,
                 isNew && <li key={`${m.id}-new`} className="mt-3 flex items-center gap-3 px-3 font-extrabold text-brick"><span aria-hidden className="h-0.5 flex-1 rounded bg-coral text-deep" />New</li>,
-                <Bubble key={m.id} m={m} joined={joined} channel={c} team={team} me={me.id} onThread={setThread} />,
+                <Bubble key={m.id} m={m} joined={joined} channel={c} team={team} me={me.id} onThread={onThread} />,
               ]
             })}
-            {waiting.filter((w) => !messages.some((m) => m.id === w.id)).map((w) => <OnTheWay key={w.id} w={w} name={me.name} id={me.id} />)}
+            {waiting.map((w) => <OnTheWay key={w.id} w={w} name={me.name} id={me.id} />)}
             {seenBy.length > 0 && !waiting.length && <li className="settle px-3 pr-4 text-right text-sm text-soft">Seen{c.members.length > 2 && ` by ${list.format(seenBy.map((s) => s.name))}`}</li>}
           </ol>
         </div>
+    </>
+  )
+}
+const usePages = (channelId: string) => useInfiniteQuery(messagesQuery(channelId))
+type Pages = ReturnType<typeof usePages>
+const allOf = (pages: Pages) => pages.data?.pages.toReversed().flatMap((p) => p.messages) ?? []
+
+/** The group's own conversation, next to a call in it. Nothing said here is lost when the call ends. */
+export function CallChat({ channelId, teamId, onThread }: { channelId: string; teamId: string; onThread: (id: string) => void }) {
+  const me = auth.useSession().data!.user
+  const channel = useQuery(channelQuery(channelId)), team = useQuery(teamQuery(teamId))
+  const channels = useQuery(channelsQuery(teamId))
+  const pages = usePages(channelId)
+  const messages = useMemo(() => allOf(pages), [pages.data])
+  const [asking, setAsking] = useState(false)
+  useResend()
+  useReading(channelId, teamId, messages.at(-1), channels.data?.find((c) => c.id === channelId)?.unread ?? 0)
+  const error = channel.error ?? pages.error ?? team.error
+  if (error) return <Failed error={error} retry={() => { void channel.refetch(); void pages.refetch(); void team.refetch() }} />
+  if (!channel.data || !pages.data || !team.data) return <Loading />
+  const c = channel.data
+  return (
+    <>
+      <Feed c={c} team={team.data} me={me} pages={pages} messages={messages} onThread={onThread} />
+      <div className="px-2 pb-2">
+        <Composer id={channelId} label={`Message ${channelName(c)}`} people={c.members.filter((m) => m.userId !== me.id)} team={team.data} uploadTo={`/channels/${channelId}/files`} extras={<button type="button" onClick={() => setAsking(true)} className={MENU_ITEM}>Ask everyone</button>} onType={() => sayTyping(channelId)} onSticker={(s) => postSticker(channelId, null, s)} onSend={(draft) => void post(channelId, null, draft)} />
+      </div>
+      {asking && <NewPoll channelId={channelId} onClose={() => setAsking(false)} />}
+    </>
+  )
+}
+
+// ---- A conversation ----
+export function Conversation() {
+  const { channelId = '' } = useParams()
+  return <Room key={channelId} channelId={channelId} />
+}
+
+function Room({ channelId }: { channelId: string }) {
+  const team = useTeam()
+  const me = auth.useSession().data!.user
+  const navigate = useNavigate()
+  const channel = useQuery(channelQuery(channelId))
+  const pages = usePages(channelId)
+  const channels = useQuery(channelsQuery(team.id))
+  const [thread, setThread] = useParam('thread')
+  const [details, setDetails] = useState(false)
+  const [making, setMaking] = useState<'poll' | 'event' | null>(null)
+  const [offer, setOffer] = useState<Offer | null>(null)
+  const typing = useTyping(channelId)
+  useResend()
+
+  const messages = useMemo(() => allOf(pages), [pages.data])
+  const last = messages.at(-1)
+  // Where the new ones started when you opened this, and it stays there while you read.
+  const [unreadAtOpen] = useState(() => channels.data?.find((c) => c.id === channelId)?.unread ?? 0)
+  const [firstNew, setFirstNew] = useState<string>()
+  useEffect(() => {
+    if (firstNew === undefined && messages.length) setFirstNew(unreadAtOpen ? messages.filter((m) => m.author?.userId !== me.id).at(-unreadAtOpen)?.id ?? '' : '')
+  }, [messages, firstNew, unreadAtOpen, me.id])
+
+  useReading(channelId, team.id, last, channels.data?.find((c) => c.id === channelId)?.unread ?? 0)
+
+  if (channel.isPending || pages.isPending) return <Loading />
+  if (!channel.data || !pages.data) {
+    const error = (channel.error ?? pages.error)!
+    if (error instanceof ApiError && error.status === 404) return <div className="pt-3"><Empty title="You can't open this conversation"><p>It was deleted, or you're not in it.</p><ButtonLink to={`/t/${team.id}/chat`}>See your groups</ButtonLink></Empty></div>
+    return <Failed error={error} retry={() => { void channel.refetch(); void pages.refetch() }} />
+  }
+  const c = channel.data
+  const name = channelName(c)
+  const maker = team.role !== 'guest'
+  const typers = c.members.filter((m) => typing.includes(m.userId)).map((m) => m.name)
+  const other = c.kind === 'dm' && c.people.length === 1 ? team.members.find((m) => m.userId === c.people[0]!.userId)?.status : null
+  const online = team.members.filter((m) => m.online && c.members.some((p) => p.userId === m.userId)).length
+
+  return (
+    <div className="flex h-[calc(100dvh-8.6rem-env(safe-area-inset-bottom)-var(--call,0px))] gap-3 lg:h-[calc(100dvh-1.5rem-var(--call,0px))]">
+      <title>{`${name} | CollabTask`}</title>
+      <section aria-label={name} className={`min-w-0 flex-1 flex-col rounded-3xl bg-panel ${thread ? 'hidden xl:flex' : 'flex'}`}>
+        <header className="flex items-center gap-2 border-b border-line p-3 sm:px-5">
+          <Link to={`/t/${team.id}/chat`} aria-label="All conversations" className="press grid size-11 shrink-0 place-items-center rounded-full hover:bg-mist lg:hidden"><ArrowLeft aria-hidden /></Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-2xl leading-tight">{c.kind === 'private' && <Lock aria-label="Private group" className="mr-1.5 inline size-5 align-[-2px]" />}{name}</h1>
+            {(c.topic || other) && <p className="truncate text-soft">{c.topic || <StatusText status={other!} />}</p>}
+          </div>
+          <CallButton c={c} name={name} />
+          <button type="button" onClick={() => setDetails(true)} aria-label={`${name} details, ${plural(c.members.length, 'person', 'people')}, ${online} online`} className="press flex min-h-11 shrink-0 items-center gap-2 rounded-full px-3 font-bold hover:bg-mist"><Users aria-hidden className="size-5" />{c.members.length}<span aria-hidden className="ml-1 flex items-center gap-1.5 font-semibold text-soft max-sm:hidden"><span className="size-2.5 rounded-full bg-[#1fae54]" />{online} online</span></button>
+        </header>
+        <Feed c={c} team={team} me={me} pages={pages} messages={messages} firstNew={firstNew} onThread={setThread} />
         <div className="px-2 pb-2 sm:px-4 sm:pb-4">
           <p role="status" className="h-6 truncate px-3 text-sm text-soft">{typers.length ? `${list.format(typers)} ${typers.length === 1 ? 'is' : 'are'} typing…` : ''}</p>
           {offer && maker && <PromiseOffer key={offer.messageId} offer={offer} team={team} onDone={() => setOffer(null)} />}

@@ -33,7 +33,7 @@ export function MyTasks() {
   return (
     <Page title="My tasks" action={maker && <Button onClick={() => newTask.set({})}>New task</Button>}>
       {mine.tasks.length === 0 ? <Empty art="tasks" title="Nothing on your plate"><p>Tasks people give you, or that you take on yourself, show up here in the order they're due.</p></Empty> : (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="fit">
           {groups.map(([title, belongs]) => {
             const rows = mine.tasks.filter((t) => belongs(t.dueOn))
             return rows.length > 0 && (

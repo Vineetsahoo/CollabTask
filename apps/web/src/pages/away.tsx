@@ -8,7 +8,7 @@ import plane from '../assets/plane.webp'
 import { localDay, longDayName, plural, when } from '../format.ts'
 import { useTaskLink, useTeam } from '../state.ts'
 import { TaskLine } from '../task.tsx'
-import { Avatar, Button, ButtonLink, Failed, Loading, useAct } from '../ui.tsx'
+import { Avatar, Button, ButtonLink, Empty, Failed, Loading, useAct } from '../ui.tsx'
 
 /** Things that need this person, counted once each. */
 export const needsYou = (a: Away) => a.mine.length + a.notices.length
@@ -26,14 +26,14 @@ export function CatchUp() {
   if (!away.data) return <Failed error={away.error} retry={() => void away.refetch()} />
   const a = away.data, quiet = !needsYou(a) && !a.decisions.length && !a.done.length && !a.slipped.length && !a.busy.length
   return (
-    <div className="max-w-4xl">
+    <div className="sheet">
       <title>While you were away | CollabTask</title>
       <header className="sky sky-top on-sky mb-3 grid items-center gap-4 rounded-3xl p-6 sm:grid-cols-[1fr_auto] sm:p-8">
         <div><h1 className="text-4xl sm:text-6xl">{a.returned ? 'While you were away' : 'What changed'}</h1><p className="mt-4 text-lg">Since {longDayName(localDay(new Date(a.since))).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase())}: {plural(a.decisions.length, 'decision')}, {plural(a.done.length, 'task')} done, {needsYou(a)} for you.</p></div>
         <img src={plane} alt="" width={1100} height={593} className="plane-in w-56 max-sm:hidden" />
       </header>
-      <div className="grid grid-cols-1 gap-3">
-        {quiet && <Part title="All quiet"><p className="px-1 text-soft">Nothing was decided or finished, and nobody is waiting on you.</p></Part>}
+      <div className="fit">
+        {quiet && <Empty title="All quiet" art="tasks"><p>Nothing was decided or finished, and nobody is waiting on you.</p></Empty>}
         {needsYou(a) > 0 && (
           <Part title="Needs you">
             {a.notices.length > 0 && <ul>{a.notices.map((n) => <li key={n.id}><Link to={noticeLink(team.id, n)} className="flex items-start gap-3 rounded-2xl px-2 py-2.5 hover:bg-mist"><Avatar name={n.from ?? '?'} className="size-9 text-xs" /><span className="min-w-0 flex-1"><strong className="block">{noticeTitle(n.kind, n.from ?? 'Someone')}</strong><span className="line-clamp-2 break-words text-ink-soft">{n.text}</span></span><time dateTime={n.at} className="text-sm text-soft">{when(n.at)}</time></Link></li>)}</ul>}
@@ -48,8 +48,8 @@ export function CatchUp() {
         </Part>}
         {a.slipped.length > 0 && <Part title="Promises that slipped"><ul>{a.slipped.map((t) => <TaskLine key={t.id} task={t} where canEdit={false} />)}</ul></Part>}
         {a.busy.length > 0 && <Part title="Where people talked"><ul className="flex flex-wrap gap-2 pt-1">{a.busy.map((b) => <li key={b.channelId}><ButtonLink look="quiet" to={`/t/${team.id}/chat/${b.channelId}`}>{b.name}<span className="font-semibold text-soft">{plural(b.messages, 'message')}</span></ButtonLink></li>)}</ul></Part>}
-        <Button look="bright" className="justify-self-start px-7" disabled={act.isPending} onClick={() => act.mutate(() => api('POST', `/teams/${team.id}/away`), { onSuccess: () => navigate(`/t/${team.id}`) })}>I'm caught up</Button>
       </div>
+      <Button look="bright" className="mt-4 px-7" disabled={act.isPending} onClick={() => act.mutate(() => api('POST', `/teams/${team.id}/away`), { onSuccess: () => navigate(`/t/${team.id}`) })}>I'm caught up</Button>
     </div>
   )
 }

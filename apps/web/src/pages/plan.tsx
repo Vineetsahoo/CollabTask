@@ -154,7 +154,7 @@ export function Decisions({ p, team }: { p: ProjectDetail; team: TeamDetail }) {
   return (
     <>
       {!decisions.data.length ? <Empty title="Nothing decided yet"><p>When the group agrees on something in chat, open that message's menu and pick “We decided this”. It lands here, so nobody has to ask twice.</p>{add}</Empty> : (
-        <section aria-labelledby="decided" className="max-w-4xl rounded-3xl bg-panel p-4 sm:p-6">
+        <section aria-labelledby="decided" className="rounded-3xl bg-panel p-4 sm:p-6">
           <div className="flex items-center justify-between gap-3"><h2 id="decided" className="text-2xl">What was decided</h2>{add}</div>
           <ol className="mt-4 divide-y divide-line">
             {decisions.data.map((d) => (
