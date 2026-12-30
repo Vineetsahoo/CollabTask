@@ -4,6 +4,7 @@ import {
 } from '@collabtask/shared'
 import { infiniteQueryOptions, QueryClient, queryOptions } from '@tanstack/react-query'
 import { createAuthClient } from 'better-auth/react'
+import { ASLEEP_TEXT, reach, wasAsleep } from './wake.ts'
 
 export class ApiError extends Error {
   status: number
@@ -18,20 +19,20 @@ export const leaving = { now: false }
 
 export async function api<T = void>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (leaving.now) return new Promise(() => {})
-  const response = await fetch(`/api${path}`, {
+  const response = await reach(`/api${path}`, {
     method,
     ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
   }).catch(() => {
     throw new ApiError(0, "Can't reach CollabTask. Check your connection, then try again.")
   })
   const data = response.status === 204 ? undefined : await response.json().catch(() => undefined)
-  if (!response.ok) throw new ApiError(response.status, data?.message ?? 'Something went wrong. Try again.')
+  if (!response.ok) throw new ApiError(response.status, data?.message ?? (wasAsleep(response.status) ? ASLEEP_TEXT : 'Something went wrong. Try again.'))
   return data as T
 }
 
 export async function upload(path: string, file: File): Promise<FileInfo> {
   if (file.size > MAX_FILE) throw new ApiError(413, `${file.name} is over 5 MB. Pick a smaller file.`)
-  const response = await fetch(`/api${path}`, {
+  const response = await reach(`/api${path}`, {
     method: 'POST', body: file, headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) },
   }).catch(() => { throw new ApiError(0, `${file.name} didn't upload. Check your connection, then try again.`) })
   const data = await response.json().catch(() => undefined)
@@ -41,14 +42,14 @@ export async function upload(path: string, file: File): Promise<FileInfo> {
 
 /** Your own picture, already cropped and shrunk. */
 export async function sendPhoto(photo: Blob): Promise<AvatarId> {
-  const response = await fetch('/api/me/photo', { method: 'PUT', body: photo, headers: { 'content-type': 'application/octet-stream' } })
+  const response = await reach('/api/me/photo', { method: 'PUT', body: photo, headers: { 'content-type': 'application/octet-stream' } })
     .catch(() => { throw new ApiError(0, "Your picture didn't upload. Check your connection, then try again.") })
   const data = await response.json().catch(() => undefined)
   if (!response.ok) throw new ApiError(response.status, data?.message ?? "Your picture didn't upload. Try again.")
   return data.avatar
 }
 
-export const auth = createAuthClient()
+export const auth = createAuthClient({ fetchOptions: { customFetchImpl: reach } })
 
 export const queries = new QueryClient({
   defaultOptions: {
