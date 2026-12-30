@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { api, type ApiError, auth, configQuery, queries } from '../api.ts'
 import { Special } from '../art.tsx'
 import plane from '../assets/plane.webp'
+import { wasAsleep } from '../wake.ts'
 import { Button, ErrorNote, Field, INPUT, Logo } from '../ui.tsx'
 
 export function Split({ title, aside, children }: { title: string; aside: ReactNode; children: ReactNode }) {
@@ -76,7 +77,7 @@ export function useSubmit(action: (values: Record<string, string>) => Promise<{ 
     const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     const result = await action(values).catch(() => ({ error: { status: 0 as number, message: "Can't reach CollabTask. Check your connection, then try again." } }))
     if (result.error) {
-      setError(result.error.status === 429 ? 'Too many tries from your internet connection. Wait a few minutes, then try again.' : result.error.message ?? 'Something went wrong. Try again.')
+      setError(result.error.status === 429 ? 'Too many tries from your internet connection. Wait a few minutes, then try again.' : wasAsleep(result.error.status) ? 'CollabTask is taking longer than usual to wake up. Wait a minute, then try again.' : result.error.message ?? 'Something went wrong. Try again.')
     }
     setBusy(false)
   }

@@ -13,6 +13,8 @@ import { NotFound, PageError } from './pages/oops.tsx'
 import { Landing } from './pages/landing.tsx'
 import { EnterCode, Join } from './pages/join.tsx'
 import { Party } from './art.tsx'
+import puff from './assets/puff/puff.webp'
+import { useWaking } from './wake.ts'
 import { useSkyKeeper } from './sky.tsx'
 import { reportProblems } from './problem.ts'
 import { Loading } from './ui.tsx'
@@ -45,9 +47,25 @@ function Root() {
       {!inTeam && <CallBar />}
       <Outlet />
       <CallSound />
+      <Waking />
       <Party />
       {calling ? createPortal(messages, calling) : messages}
     </>
+  )
+}
+
+/** Shown while the free server wakes up, so nobody thinks the site is broken. */
+function Waking() {
+  const waking = useWaking()
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-3 top-3 z-50 grid justify-items-center">
+      {waking && (
+        <div className="settle on-sky flex max-w-md items-center gap-4 rounded-3xl bg-solid py-3 pr-6 pl-4 text-white shadow-(--lift)">
+          <img src={puff} alt="" className="float h-14 w-auto shrink-0" />
+          <p className="leading-snug"><strong className="block text-lg">Waking CollabTask up</strong>It sleeps when nobody is here. This takes about half a minute, then carries on by itself.</p>
+        </div>
+      )}
+    </div>
   )
 }
 
